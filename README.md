@@ -17,7 +17,6 @@
 
 最初は **BM25検索 ＋ GPT-4o-miniによる要約** のシンプルなアプリ（v1：[document_search_app](https://github.com/chandinireddi/document_search_app)）でした。その弱点を評価で明らかにし、**LangGraph・LangChainを使ったAIエージェント**（v2）として作り直しました。
 
-> **なぜ「検品」なのか。** 本業では画像の品質判定AIを開発しており、AIの出力はお客様に届く前に必ず検査します。同じ考え方をLLMの回答に当てはめました。
 
 ## 全体像
 
