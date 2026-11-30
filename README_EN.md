@@ -17,7 +17,6 @@ Before showing the answer, it **inspects it with 4 checks**, like a factory chec
 
 This project started as a simple **BM25 search + GPT-4o-mini summary** app (v1: [document_search_app](https://github.com/chandinireddi/document_search_app)). I measured its weak points and rebuilt it as an **AI agent with LangGraph and LangChain** (v2).
 
-> **Why "inspection"?** In my day job I build an image quality-check AI, where every output is checked before it reaches customers. I applied the same idea to LLM answers.
 
 ## Overview
 
