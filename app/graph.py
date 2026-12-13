@@ -104,6 +104,16 @@ def renumber_citations(answer: str, n_passages: int) -> tuple[str, list[int], in
     return _CITE.sub(_sub, answer).strip(), order, removed
 
 
+_NOT_FOUND = ("資料には記載がありません", "記載はありません", "not mentioned in the", "do not contain", "does not contain",
+              "no information", "not found in the")
+
+
+def is_not_found(answer: str) -> bool:
+    """An uncited answer that only says the documents do not contain the answer is a refusal."""
+    low = answer.lower()
+    return any(p.lower() in low for p in _NOT_FOUND)
+
+
 def inspect_answer(
     cited: list[int],
     removed: int,
@@ -277,6 +287,18 @@ def build_graph(llm: Any, retriever: HybridRetriever, settings: Settings, checkp
 
     def verify(state, config):
         context, cited = state["context"], state.get("cited_ids") or []
+        if not cited and is_not_found(state["answer"]):  # the passages did not contain the answer
+            return (
+                {
+                    "status": "insufficient_evidence",
+                    "unsupported_claims": [],
+                    "numeric_issues": [],
+                    "context_issues": [],
+                    "checks": [],
+                    "history": _turn(state, state["answer"]),
+                },
+                "抜粋に答えがないため回答を控えました",
+            )
         # Show the judge only the passages the answer cites, numbered like the answer's [1]..[m]
         # (cited[m-1] is the original position, see renumber_citations). A claim that is true but
         # attached to the wrong passage is therefore flagged too: this checks citation faithfulness.

@@ -25,6 +25,7 @@ from collections.abc import Sequence
 from app.quantities import Quantity, matches, normalize, parse_quantities
 
 _CITE = re.compile(r"\[(\d+)\]")
+_CITE_AFTER_STOP = re.compile(r"([。！？!?])[ \t]*((?:\[\d+(?:\s*[,、]\s*\d+)*\])+)")
 _NUMBER = re.compile(r"\d+(?:\.\d+)?")
 _THOUSANDS = re.compile(r"(?<=\d),(?=\d{3})")
 _LIST_MARKER = re.compile(r"^\s*(?:\d+[.)]\s+|[-・*]\s*)")  # "1. " / "- " at the start of a line
@@ -55,7 +56,9 @@ def extract_numbers(text: str) -> set[str]:
 
 
 def answer_sentences(text: str) -> list[str]:
-    lines = (_LIST_MARKER.sub("", line) for line in unicodedata.normalize("NFKC", text).splitlines())
+    # "…開始されました。[1]" → "…開始されました[1]。": a citation placed after the full stop belongs to that sentence
+    text = _CITE_AFTER_STOP.sub(r"\2\1", unicodedata.normalize("NFKC", text))
+    lines = (_LIST_MARKER.sub("", line) for line in text.splitlines())
     return [s.strip() for line in lines for s in _SENTENCE_SPLIT.split(line) if s and s.strip()]
 
 
