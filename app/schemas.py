@@ -55,8 +55,10 @@ class Citation(BaseModel):
     title: str
     ministry: str
     page: int
+    kind: Literal["text", "figure"] = "text"  # "figure" = values read from a chart by the vision model
     snippet: str
     url: str  # opens the PDF at the cited page
+    evidence_url: str = ""  # PNG of the page with the cited lines (or figure) highlighted
 
 
 class QualityCheck(BaseModel):
@@ -83,9 +85,11 @@ class AskResponse(BaseModel):
     checks: list[QualityCheck] = []
     unsupported_claims: list[str] = []
     numeric_issues: list[str] = []
+    context_issues: list[str] = []
     search_queries: list[str] = []
     trace: list[TraceStep] = []
     thread_id: str
     model: str
     total_tokens: int
+    estimated_cost_usd: float = 0.0
     latency_ms: int

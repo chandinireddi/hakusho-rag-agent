@@ -14,13 +14,13 @@
   <main>
     <header class="title">
       <h1>白書リサーチAI</h1>
-      <p>行政白書5冊を横断検索し、<strong>出典ページ付き</strong>で回答します。すべての回答は<strong>4項目の検品</strong>（出典の付与・出典番号・数値照合・事実確認）を通してから表示し、根拠が見つからない場合は回答しません。続けて質問すると、前の会話を踏まえて回答します。</p>
+      <p>行政白書5冊の<strong>本文と図表</strong>を横断検索し、<strong>出典ページ付き</strong>で回答します。根拠の箇所はPDFのページ上でハイライト表示します。すべての回答は<strong>5項目の検品</strong>（出典の付与・出典番号・数値の値と単位・数値の出典文・事実確認）を通してから表示し、根拠が見つからない場合は回答しません。続けて質問すると、前の会話を踏まえて回答します。</p>
     </header>
 
     <form id="ask-form" class="search" novalidate>
       <label for="question" class="visually-hidden">質問</label>
       <textarea id="question" maxlength="500" rows="3" required
-        placeholder="例：日本のスタートアップ投資は主要国と比べてどの水準ですか？（英語の質問にも対応）"></textarea>
+        placeholder="例：学校図書館図書の整備のための地方財政措置は単年度いくらですか？（英語の質問にも対応）"></textarea>
       <div class="search-footer">
         <span id="char-count" class="hint" aria-live="polite">0 / 500</span>
         <span class="hint kbd-hint"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> で送信</span>
@@ -48,7 +48,7 @@
   </main>
 
   <footer>
-    <span>LangGraph Corrective RAG · Hybrid Retrieval (BM25 + Embeddings) · Answer Inspection · MCP</span>
+    <span>LangGraph Corrective RAG · Hybrid Retrieval (BM25 + Embeddings) · Chart Reading (Layout + VLM) · 5-Point Inspection · MCP</span>
     <span id="health">接続確認中…</span>
   </footer>
 

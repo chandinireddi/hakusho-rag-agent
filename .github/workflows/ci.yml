@@ -32,5 +32,7 @@ jobs:
         run: ruff format --check .
       - name: Tests (offline, fake LLM, no OPENAI_API_KEY needed)
         run: pytest
+      - name: Figure detection runs on every page (no model download)
+        run: python -m app.layout
       - name: Retrieval quality gate (offline BM25 eval on the real PDFs)
         run: python -m eval.run_eval --offline --min-hit5 0.9

@@ -1,16 +1,18 @@
-"""Evaluate retrieval (v1 baseline vs BM25 vs Dense vs Hybrid, Japanese and English queries),
-the answer verifier (easy and hard number errors) and the agent.
+"""Evaluate retrieval, the number checks and the full agent. Every number in the READMEs comes from here.
 
-    python -m eval.run_eval --offline                  # BM25 + rule check only, no API key needed
-    python -m eval.run_eval                            # + Dense / Hybrid retrieval + LLM judge
+    python -m eval.run_eval --offline                  # BM25 + rule checks only, no API key needed
+    python -m eval.run_eval                            # + Dense / Hybrid retrieval with chart chunks + LLM judge
+    python -m eval.run_eval --ablate-figures           # + the same retrieval without chart chunks (vision off)
     python -m eval.run_eval --e2e                      # + full agent answers (≈5 LLM calls / question)
-    python -m eval.run_eval --e2e --update-readme      # also rewrite the results block in both READMEs
+    python -m eval.run_eval --e2e --ablate-figures --update-readme   # full run, rewrites both README blocks
     python -m eval.run_eval --offline --min-hit5 0.9   # CI quality gate: exit 1 on regression
 
-Every number in README_EN.md / README.md comes from this script: the block between
-<!-- EVAL:START --> and <!-- EVAL:END --> is generated (English / Japanese labels), never typed by hand.
-The full report (with per-question results) is written to eval/results.md.
+The block between <!-- EVAL:START --> and <!-- EVAL:END --> in README_EN.md / README.md is generated
+(English / Japanese labels), never typed by hand. The full report goes to eval/results.md, and the
+agent's answers to eval/e2e_answers.jsonl (label them, then run `python -m eval.judge_agreement`).
 """
+
+from __future__ import annotations
 
 import argparse
 import json
@@ -25,92 +27,113 @@ from langchain_core.callbacks import UsageMetadataCallbackHandler
 from rank_bm25 import BM25Okapi
 
 from app.config import ROOT, get_settings
-from app.ingest import load_corpus
 from app.retriever import HybridRetriever
 from app.tokenizer import normalize, tokenize
 from eval import fault_injection
 
 GOLDEN = Path(__file__).with_name("golden_set.jsonl")
 REPORT = Path(__file__).with_name("results.md")
+ANSWERS = Path(__file__).with_name("e2e_answers.jsonl")
 READMES = {"en": ROOT / "README_EN.md", "ja": ROOT / "README.md"}
 MARK_START, MARK_END = "<!-- EVAL:START -->", "<!-- EVAL:END -->"
 K = 5
+BOOTSTRAP = 2000
 
-# Display text for the generated tables. Keys are the same in both languages.
 TEXT = {
     "en": {
         "modes": {
-            "bm25": "BM25 (page chunks)",
+            "bm25": "BM25",
             "dense": "Dense (embeddings)",
-            "hybrid": "**Hybrid (BM25 + Dense, RRF)**",
+            "hybrid": "**Hybrid (BM25 + embeddings, RRF)**",
+            "hybrid-nofig": "Hybrid, vision off (no chart chunks)",
+        },
+        "v1": "v1 (whole-document BM25)",
+        "retriever": "Retriever",
+        "info": "`{llm}` · `{emb}` · {chunks} chunks ({figures} charts/tables read by `{vlm}`) · "
+        "{n} questions ({a} answerable, {f} need a chart, {u} unanswerable) · {day}",
+        "info_offline": "offline run (no API key): BM25 + rule checks · {chunks} chunks · "
+        "{n} questions ({a} answerable, {f} need a chart, {u} unanswerable) · {day}",
+        "h_retrieval": "**Retrieval**: is the correct page in the results? {a} answerable questions; "
+        "DocHit@1 = correct document ranked first (95% bootstrap CI)",
+        "h_chart": "**Chart-only questions** ({f} questions whose answer is printed only inside a chart)",
+        "h_en": "**Cross-lingual retrieval**: the same questions typed in English, searched as-is "
+        "(without the agent's translation step)",
+        "h_fault": "**Number-error detection**: fault injection on real sentences from every text page, "
+        "{d} / {w} / {s} corrupted sentences, each paired with its correct version",
+        "verifier": "Verifier",
+        "cat": {
+            "digit": "One digit changed<br>caught / false alarm",
+            "wrong_sentence": "Number from another sentence<br>caught / false alarm",
+            "scale_unit": "Scale / unit changed<br>caught / false alarm",
         },
         "verifiers": {
-            "LLM judge": "LLM judge only",
-            "Rule-based number check": "Rule-based number check only",
-            "LLM judge + rule check (deployed)": "**LLM judge + number check (deployed)**",
-            "Rule-based number check (hard)": "Rule-based number check only · hard",
-            "LLM judge (hard)": "LLM judge only · hard",
-            "LLM judge + rule check (deployed) (hard)": "**LLM judge + number check (deployed)** · hard",
+            "digits": "Digit-only check (baseline)",
+            "quantity": "Quantity check (value + unit)",
+            "quantity+context": "**Quantity + context check** (deployed rules)",
+            "llm": "LLM judge only",
         },
-        "retriever": "Retriever",
-        "v1": "v1 (whole-document BM25)",
-        "verifier": "Verifier",
-        "false_alarm": "False alarm",
+        "h_e2e": "**Full agent** ({n} questions)",
         "metric": "Metric",
         "value": "Value",
         "e2e": [
-            "Answer accuracy (expected fact present)",
+            "Answer accuracy (expected fact in the answer)",
+            "Answer accuracy, chart-only questions",
+            "Answer accuracy, chart-only questions, vision off",
             "Citation precision (cites the correct document)",
             "Refusal accuracy (unanswerable questions)",
-            "Inspection pass rate (all 4 checks passed)",
+            "Inspection pass rate (all 5 checks passed)",
             "Latency p50 / p95",
-            "Avg. tokens per question",
+            "Tokens / cost per question",
         ],
-        "info": "`{llm}` · `{emb}` · {chunks} chunks · {n} questions · {day}",
-        "h_retrieval": "**Retrieval** (correct document and page)",
-        "h_retrieval_en": "**Cross-lingual retrieval** (the same {n} questions typed in English, searched as-is, "
-        "without the agent's translation step)",
-        "h_verifier": "**Number-error detection** — easy: {s} sentences with one digit changed · "
-        "hard: {h} sentences where the number is swapped for another number from the same page",
-        "h_e2e": "**Full agent**",
-        "offline_note": "_Hybrid search, LLM judge and full-agent results appear after running with an API key._",
+        "offline_note": "_Hybrid retrieval, chart reading, the LLM judge and full-agent results are added by "
+        "`python -m eval.run_eval --e2e --ablate-figures --update-readme` with an API key._",
     },
     "ja": {
         "modes": {
-            "bm25": "BM25（ページ単位）",
+            "bm25": "BM25",
             "dense": "Dense（Embedding）",
-            "hybrid": "**Hybrid（BM25 + Dense, RRF）**",
+            "hybrid": "**Hybrid（BM25 + Embedding、RRF）**",
+            "hybrid-nofig": "Hybrid・画像認識なし（図表チャンクなし）",
+        },
+        "v1": "v1（文書単位BM25）",
+        "retriever": "検索方式",
+        "info": "`{llm}` · `{emb}` · {chunks} チャンク（`{vlm}` が読み取った図表 {figures} 件） · "
+        "質問 {n} 件（回答可能 {a}、図表が必要 {f}、回答不能 {u}） · {day}",
+        "info_offline": "オフライン実行（APIキーなし）：BM25 + ルール検査 · {chunks} チャンク · "
+        "質問 {n} 件（回答可能 {a}、図表が必要 {f}、回答不能 {u}） · {day}",
+        "h_retrieval": "**検索精度**：正しいページが検索結果に入るか。回答可能な質問 {a} 件。"
+        "DocHit@1 = 正しい文書が1位（95% ブートストラップ信頼区間）",
+        "h_chart": "**図表だけに答えがある質問**（{f} 件）",
+        "h_en": "**クロスリンガル検索**：同じ質問を英語で入力し、エージェントの日本語変換を通さずそのまま検索",
+        "h_fault": "**数値誤りの検出**：全テキストページの実際の文に誤りを入れたテスト。"
+        "{d} / {w} / {s} 件の誤った文と、それぞれの正しい文",
+        "verifier": "検証方式",
+        "cat": {
+            "digit": "数字を1桁変更<br>検出 / 誤検知",
+            "wrong_sentence": "別の文の数値に差し替え<br>検出 / 誤検知",
+            "scale_unit": "桁・単位を変更<br>検出 / 誤検知",
         },
         "verifiers": {
-            "LLM judge": "LLM判定のみ",
-            "Rule-based number check": "ルールによる数値照合のみ",
-            "LLM judge + rule check (deployed)": "**LLM判定 + 数値照合（本番構成）**",
-            "Rule-based number check (hard)": "ルールによる数値照合のみ・高難度",
-            "LLM judge (hard)": "LLM判定のみ・高難度",
-            "LLM judge + rule check (deployed) (hard)": "**LLM判定 + 数値照合（本番構成）**・高難度",
+            "digits": "数字だけの照合（ベースライン）",
+            "quantity": "数量照合（値・単位）",
+            "quantity+context": "**数量照合 + 出典文照合**（本番のルール）",
+            "llm": "LLM判定のみ",
         },
-        "retriever": "検索方式",
-        "v1": "v1（文書単位BM25）",
-        "verifier": "検証方式",
-        "false_alarm": "誤検知率",
+        "h_e2e": "**エージェント全体**（質問 {n} 件）",
         "metric": "指標",
         "value": "値",
         "e2e": [
             "回答正解率（期待する事実を含む）",
+            "回答正解率（図表だけに答えがある質問）",
+            "回答正解率（図表だけに答えがある質問・画像認識なし）",
             "出典の適合率（正しい文書を引用）",
             "回答拒否の正解率（回答不能な質問）",
-            "検品合格率（4項目すべて合格）",
+            "検品合格率（5項目すべて合格）",
             "レイテンシ p50 / p95",
-            "平均トークン数 / 質問",
+            "トークン / 費用（1問あたり）",
         ],
-        "info": "`{llm}` · `{emb}` · {chunks} チャンク · 質問 {n} 件 · {day}",
-        "h_retrieval": "**検索精度**（正しい文書とページ）",
-        "h_retrieval_en": "**クロスリンガル検索**（同じ質問 {n} 件を英語で入力し、エージェントの日本語変換を通さず"
-        "そのまま検索）",
-        "h_verifier": "**数値誤りの検出** — 標準：数字を1桁変えた文 {s} 件 · "
-        "高難度：同じページ内の別の数字に差し替えた文 {h} 件",
-        "h_e2e": "**エージェント全体**",
-        "offline_note": "_Hybrid検索・LLM判定・エージェント全体の結果は、APIキーを設定して実行すると追加されます。_",
+        "offline_note": "_Hybrid検索・図表の読み取り・LLM判定・エージェント全体の結果は、APIキーを設定して "
+        "`python -m eval.run_eval --e2e --ablate-figures --update-readme` を実行すると追加されます。_",
     },
 }
 
@@ -124,12 +147,23 @@ def load_golden() -> list[dict]:
     return [json.loads(line) for line in GOLDEN.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
+def bootstrap_ci(values: list[float], n: int = BOOTSTRAP, seed: int = 0) -> tuple[float, float]:
+    """95% percentile bootstrap interval of the mean (questions resampled with replacement)."""
+    if not values:
+        return (0.0, 0.0)
+    rng = np.random.default_rng(seed)
+    arr = np.asarray(values, dtype=float)
+    means = arr[rng.integers(0, len(arr), size=(n, len(arr)))].mean(axis=1)
+    return float(np.percentile(means, 2.5)), float(np.percentile(means, 97.5))
+
+
 # --------------------------------------------------------------------------- #
 # Retrieval
 # --------------------------------------------------------------------------- #
 def v1_doc_hit_at_1(chunks, cases: list[dict]) -> float:
     """v1 baseline: BM25 over whole documents (one entry per PDF), as in the first version.
     It can only say *which document*, never *which page*, so only DocHit@1 is reported."""
+    chunks = [c for c in chunks if c.kind == "text"]
     doc_ids = sorted({c.doc_id for c in chunks})
     texts = {d: "\n".join(c.text for c in chunks if c.doc_id == d) for d in doc_ids}
     bm25 = BM25Okapi([tokenize(texts[d]) for d in doc_ids])
@@ -138,134 +172,172 @@ def v1_doc_hit_at_1(chunks, cases: list[dict]) -> float:
 
 
 def retrieval_metrics(retriever, cases: list[dict], mode: str, field: str = "question") -> dict:
-    doc_hit1 = hit1 = hitk = rr = 0.0
+    doc1, hit1, hitk, rr = [], [], [], []
     for case in cases:
         hits = retriever.search(case[field], k=K, mode=mode)
         rank = next(
             (i for i, h in enumerate(hits, 1) if h.chunk.doc_id == case["doc_id"] and h.chunk.page in case["pages"]),
             None,
         )
-        doc_hit1 += bool(hits) and hits[0].chunk.doc_id == case["doc_id"]
-        hit1 += rank == 1
-        hitk += rank is not None
-        rr += 1 / rank if rank else 0
-    n = len(cases)
-    return {"mode": mode, "DocHit@1": doc_hit1 / n, "Hit@1": hit1 / n, f"Hit@{K}": hitk / n, f"MRR@{K}": rr / n}
+        doc1.append(float(bool(hits) and hits[0].chunk.doc_id == case["doc_id"]))
+        hit1.append(float(rank == 1))
+        hitk.append(float(rank is not None))
+        rr.append(1 / rank if rank else 0.0)
+    return {
+        "DocHit@1": statistics.mean(doc1),
+        "DocHit@1 CI": bootstrap_ci(doc1),
+        "Hit@1": statistics.mean(hit1),
+        f"Hit@{K}": statistics.mean(hitk),
+        f"Hit@{K} CI": bootstrap_ci(hitk),
+        f"MRR@{K}": statistics.mean(rr),
+    }
 
 
 # --------------------------------------------------------------------------- #
 # End-to-end agent
 # --------------------------------------------------------------------------- #
-def e2e_metrics(graph, cases: list[dict]) -> tuple[dict, list[dict]]:
-    rows, latencies, tokens = [], [], []
+def e2e_run(graph, cases: list[dict], settings) -> list[dict]:
+    rows = []
     for case in cases:
         usage = UsageMetadataCallbackHandler()
         t0 = time.perf_counter()
         state = graph.invoke({"question": case["question"], "trace": []}, {"callbacks": [usage]})
-        latencies.append(time.perf_counter() - t0)
-        tokens.append(sum(u.get("total_tokens", 0) for u in usage.usage_metadata.values()))
+        latency = time.perf_counter() - t0
+        meta = usage.usage_metadata.values()
+        tin, tout = sum(u.get("input_tokens", 0) for u in meta), sum(u.get("output_tokens", 0) for u in meta)
 
         context = state.get("context") or []
         cited = [context[i - 1] for i in state.get("cited_ids") or []]
-        answer = _norm(state.get("answer", ""))
+        answer = state.get("answer", "")
         if case["doc_id"]:
-            correct = all(_norm(k) in answer for k in case["must_include"])
+            correct = all(_norm(k) in _norm(answer) for k in case["must_include"])
             cite_ok = [c.doc_id == case["doc_id"] for c in cited]
             precision = sum(cite_ok) / len(cite_ok) if cite_ok else 0.0
         else:  # unanswerable question → the correct behaviour is to refuse
             correct = state.get("status") == "insufficient_evidence"
             precision = None
-        failed = [c["name"] for c in state.get("checks") or [] if not c["passed"]]
         rows.append(
             {
                 "id": case["id"],
+                "needs_figure": case.get("needs_figure", False),
+                "question": case["question"],
+                "answer": answer,
                 "status": state.get("status"),
                 "correct": correct,
                 "citation_precision": precision,
-                "failed_checks": failed,
+                "failed_checks": [c["name"] for c in state.get("checks") or [] if not c["passed"]],
+                "judge_grounded": not state.get("unsupported_claims")
+                and state.get("status") != "insufficient_evidence",
+                "cited_passages": [{"chunk_id": c.chunk_id, "text": c.text} for c in cited],
+                "latency_s": latency,
+                "tokens": tin + tout,
+                "cost_usd": (tin * settings.price_input_per_mtok + tout * settings.price_output_per_mtok) / 1e6,
+                "human_grounded": None,  # fill in by hand, then run eval.judge_agreement
             }
         )
+    return rows
 
+
+def e2e_summary(rows: list[dict], rows_nofig: list[dict] | None) -> dict:
     answerable = [r for r in rows if r["citation_precision"] is not None]
     negatives = [r for r in rows if r["citation_precision"] is None]
-    summary = {
-        "answer_accuracy": sum(r["correct"] for r in answerable) / len(answerable),
+    charts = [r for r in answerable if r["needs_figure"]]
+    charts_off = [r for r in (rows_nofig or []) if r["needs_figure"] and r["citation_precision"] is not None]
+
+    def acc(rs):
+        return sum(r["correct"] for r in rs) / len(rs) if rs else None
+
+    return {
+        "answer_accuracy": acc(answerable),
+        "answer_accuracy_ci": bootstrap_ci([float(r["correct"]) for r in answerable]),
+        "chart_accuracy": acc(charts),
+        "chart_accuracy_nofig": acc(charts_off) if rows_nofig else None,
         "citation_precision": statistics.mean(r["citation_precision"] for r in answerable),
-        "refusal_accuracy": sum(r["correct"] for r in negatives) / len(negatives) if negatives else None,
+        "refusal_accuracy": acc(negatives),
         "inspection_pass_rate": sum(r["status"] == "answered" for r in answerable) / len(answerable),
-        "p50_latency_s": statistics.median(latencies),
-        "p95_latency_s": float(np.percentile(latencies, 95)),
-        "avg_tokens_per_question": statistics.mean(tokens),
+        "p50_latency_s": statistics.median(r["latency_s"] for r in rows),
+        "p95_latency_s": float(np.percentile([r["latency_s"] for r in rows], 95)),
+        "avg_tokens": statistics.mean(r["tokens"] for r in rows),
+        "avg_cost_usd": statistics.mean(r["cost_usd"] for r in rows),
     }
-    return summary, rows
 
 
 # --------------------------------------------------------------------------- #
 # Report
 # --------------------------------------------------------------------------- #
-def retrieval_table(v1: float | None, metrics: dict[str, dict], t: dict) -> list[str]:
-    lines = [f"| {t['retriever']} | DocHit@1 | Hit@1 | Hit@{K} | MRR@{K} |", "|---|---:|---:|---:|---:|"]
+def _ci(ci: tuple[float, float]) -> str:
+    return f"{ci[0]:.2f}–{ci[1]:.2f}"
+
+
+def retrieval_table(v1: float | None, metrics: dict[str, dict], t: dict, with_ci: bool = True) -> list[str]:
+    head = f"| {t['retriever']} | DocHit@1 | Hit@1 | Hit@{K} | MRR@{K} |"
+    sep = "|---|---:|---:|---:|---:|"
+    if with_ci:
+        head += " DocHit@1 95% CI |"
+        sep += "---:|"
+    lines = [head, sep]
     if v1 is not None:
-        lines.append(f"| {t['v1']} | {v1:.2f} | – | – | – |")
+        lines.append(f"| {t['v1']} | {v1:.2f} | – | – | – |" + (" – |" if with_ci else ""))
     for mode, m in metrics.items():
         values = " | ".join(f"{m[key]:.2f}" for key in ("DocHit@1", "Hit@1", f"Hit@{K}", f"MRR@{K}"))
-        lines.append(f"| {t['modes'][mode]} | {values} |")
+        row = f"| {t['modes'][mode]} | {values} |"
+        if with_ci:
+            row += f" {_ci(m['DocHit@1 CI'])} |"
+        lines.append(row)
     return lines
 
 
-def verifier_table(results: dict[str, dict], t: dict) -> list[str]:
-    lines = [
-        f"| {t['verifier']} | Precision | Recall | F1 | {t['false_alarm']} | TP / FP / FN / TN |",
-        "|---|---:|---:|---:|---:|---:|",
-    ]
-    for key, name in t["verifiers"].items():  # fixed display order
-        if key in results:
-            r = results[key]
-            lines.append(
-                f"| {name} | {r['precision']:.2f} | {r['recall']:.2f} | {r['f1']:.2f} "
-                f"| {r['false_alarm']:.2f} | {r['tp']} / {r['fp']} / {r['fn']} / {r['tn']} |"
-            )
+def fault_table(results: dict[str, dict], t: dict) -> list[str]:
+    cats = fault_injection.CATEGORIES
+    lines = [f"| {t['verifier']} | " + " | ".join(t["cat"][c] for c in cats) + " |", "|---|" + "---:|" * len(cats)]
+    for v, name in t["verifiers"].items():
+        if v not in results:
+            continue
+        cells = []
+        for c in cats:
+            r = results[v][c]
+            n = r["n"] or 1
+            cells.append(f"{r['caught']}/{r['n']} ({r['caught'] / n:.0%}) / {r['false_alarms'] / n:.0%}")
+        lines.append(f"| {name} | " + " | ".join(cells) + " |")
     return lines
 
 
-def e2e_table(summary: dict, t: dict) -> list[str]:
-    s = summary
-    refusal = "–" if s["refusal_accuracy"] is None else f"{s['refusal_accuracy']:.2f}"
+def e2e_table(s: dict, t: dict) -> list[str]:
+    def f(x):
+        return "–" if x is None else f"{x:.2f}"
+
     values = [
-        f"{s['answer_accuracy']:.2f}",
-        f"{s['citation_precision']:.2f}",
-        refusal,
-        f"{s['inspection_pass_rate']:.2f}",
+        f"{s['answer_accuracy']:.2f} ({_ci(s['answer_accuracy_ci'])})",
+        f(s["chart_accuracy"]),
+        f(s["chart_accuracy_nofig"]),
+        f(s["citation_precision"]),
+        f(s["refusal_accuracy"]),
+        f(s["inspection_pass_rate"]),
         f"{s['p50_latency_s']:.1f} s / {s['p95_latency_s']:.1f} s",
-        f"{s['avg_tokens_per_question']:,.0f}",
+        f"{s['avg_tokens']:,.0f} / ${s['avg_cost_usd']:.4f}",
     ]
     rows = [f"| {label} | {value} |" for label, value in zip(t["e2e"], values, strict=True)]
     return [f"| {t['metric']} | {t['value']} |", "|---|---:|", *rows]
 
 
 def results_block(lang: str, r: dict) -> list[str]:
-    """The generated README section, in English or Japanese. `r` holds every measured result."""
     t = TEXT[lang]
-    block = [
-        "> " + t["info"].format(**r["info"]),
+    info = r["info"]
+    block = ["> " + (t["info_offline"] if r["offline"] else t["info"]).format(**info), ""]
+    block += [t["h_retrieval"].format(**info), "", *retrieval_table(r["v1"], r["retrieval"], t), ""]
+    if r["retrieval_chart"]:
+        block += [t["h_chart"].format(**info), "", *retrieval_table(None, r["retrieval_chart"], t, with_ci=False), ""]
+    block += [t["h_en"], "", *retrieval_table(None, r["retrieval_en"], t, with_ci=False), ""]
+    counts = {c: r["faults"]["digits"][c]["n"] for c in fault_injection.CATEGORIES}
+    block += [
+        t["h_fault"].format(d=counts["digit"], w=counts["wrong_sentence"], s=counts["scale_unit"]),
         "",
-        t["h_retrieval"].format(a=r["info"]["a"]),
-        "",
-        *retrieval_table(r["v1"], r["retrieval"], t),
-        "",
-        t["h_retrieval_en"].format(n=r["n_en"]),
-        "",
-        *retrieval_table(None, r["retrieval_en"], t),
-        "",
-        t["h_verifier"].format(s=r["samples"], h=r["hard_samples"]),
-        "",
-        *verifier_table(r["verifiers"], t),
+        *fault_table(r["faults"], t),
     ]
-    if r["summary"] is None:
-        if r["offline"]:
-            block += ["", t["offline_note"]]
-    else:
-        block += ["", t["h_e2e"].format(n=r["info"]["n"]), "", *e2e_table(r["summary"], t)]
+    if r["summary"]:
+        block += ["", t["h_e2e"].format(**info), "", *e2e_table(r["summary"], t)]
+    elif r["offline"]:
+        block += ["", t["offline_note"]]
     return block
 
 
@@ -282,60 +354,83 @@ def update_readme(path: Path, block: list[str]) -> None:
 # --------------------------------------------------------------------------- #
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--offline", action="store_true", help="BM25 + rule check only, no OpenAI calls")
+    parser.add_argument("--offline", action="store_true", help="BM25 + rule checks only, no API calls")
     parser.add_argument("--e2e", action="store_true", help="also evaluate full agent answers")
+    parser.add_argument("--ablate-figures", action="store_true", help="also run without chart chunks (vision off)")
     parser.add_argument("--update-readme", action="store_true", help="rewrite the results block in both READMEs")
     parser.add_argument("--min-hit5", type=float, default=None, help="fail (exit 1) if BM25 Hit@5 is below this")
     args = parser.parse_args()
 
     settings = get_settings()
+    golden = load_golden()
+    answerable = [c for c in golden if c["doc_id"]]
+    charts = [c for c in answerable if c.get("needs_figure")]
+
+    llm = graph = nofig = graph_nofig = None
     if args.offline:
-        chunks, _ = load_corpus(settings)
-        retriever, graph, llm, modes = HybridRetriever(chunks, settings), None, None, ("bm25",)
+        from app.main import load_index_chunks
+
+        chunks, fp = load_index_chunks(settings, figures=True, reader=None)  # cached chart readings only
+        retriever = HybridRetriever(chunks, settings, fingerprint=fp)
+        modes = ["bm25"]
     else:
         from app.main import build_components
 
-        comp = build_components(settings, memory=False)
-        retriever, graph, llm, modes = comp.retriever, comp.graph, comp.llm, ("bm25", "dense", "hybrid")
-
-    golden = load_golden()
-    answerable = [c for c in golden if c["doc_id"]]
+        c = build_components(settings, memory=False)
+        retriever, graph, llm = c.retriever, c.graph, c.llm
+        modes = ["bm25", "dense", "hybrid"]
+        if args.ablate_figures:
+            nf = build_components(settings, memory=False, figures=False)
+            nofig, graph_nofig = nf.retriever, nf.graph
 
     metrics = {mode: retrieval_metrics(retriever, answerable, mode) for mode in modes}
+    chart_metrics = {mode: retrieval_metrics(retriever, charts, mode) for mode in modes} if charts else {}
+    if nofig is not None:
+        metrics["hybrid-nofig"] = retrieval_metrics(nofig, answerable, "hybrid")
+        if charts:
+            chart_metrics["hybrid-nofig"] = retrieval_metrics(nofig, charts, "hybrid")
     metrics_en = {mode: retrieval_metrics(retriever, answerable, mode, field="question_en") for mode in modes}
     v1 = v1_doc_hit_at_1(retriever.chunks, answerable)
-    samples = fault_injection.build_samples(retriever.chunks, answerable)
-    hard = fault_injection.build_samples(retriever.chunks, answerable, per_case=2, seed=7, hard=True)
-    verifiers = fault_injection.run(samples, llm, hard_samples=hard)
-    for name, r in {**metrics, **{f"{m}-en": v for m, v in metrics_en.items()}, **verifiers}.items():
-        print(name, {k: round(v, 3) if isinstance(v, float) else v for k, v in r.items()})
 
-    summary, rows = (None, [])
+    samples = fault_injection.build_samples(retriever.chunks)
+    faults = fault_injection.run(samples, llm)
+
+    for name, r in {**metrics, **{f"{m}-chart": v for m, v in chart_metrics.items()},
+                    **{f"{m}-en": v for m, v in metrics_en.items()}}.items():  # fmt: skip
+        print(name, {k: (round(v, 3) if isinstance(v, float) else v) for k, v in r.items()})
+    print("v1 DocHit@1", round(v1, 3))
+    for v, d in faults.items():
+        print(v, {c: f"{x['caught']}/{x['n']} fa={x['false_alarms']}" for c, x in d.items()})
+
+    summary, rows = None, []
     if args.e2e and graph is not None:
-        summary, rows = e2e_metrics(graph, golden)
+        rows = e2e_run(graph, golden, settings)
+        rows_nofig = e2e_run(graph_nofig, charts, settings) if graph_nofig is not None else None
+        summary = e2e_summary(rows, rows_nofig)
+        ANSWERS.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8")
         print(summary)
 
-    cmd = "python -m eval.run_eval" + (" --offline" if args.offline else "") + (" --e2e" if args.e2e else "")
+    n_fig = sum(ch.kind == "figure" for ch in retriever.chunks)
     results = {
         "info": {
-            "cmd": cmd,
             "day": f"{date.today():%Y-%m-%d}",
             "llm": settings.chat_model,
+            "vlm": settings.vision_model or settings.chat_model,
             "emb": settings.embedding_model,
             "chunks": len(retriever.chunks),
+            "figures": n_fig,
             "n": len(golden),
             "a": len(answerable),
+            "f": len(charts),
             "u": len(golden) - len(answerable),
         },
+        "offline": args.offline,
         "v1": v1,
         "retrieval": metrics,
+        "retrieval_chart": chart_metrics,
         "retrieval_en": metrics_en,
-        "n_en": len(answerable),
-        "samples": len(samples),
-        "hard_samples": len(hard),
-        "verifiers": verifiers,
+        "faults": faults,
         "summary": summary,
-        "offline": args.offline,
     }
 
     report = ["# Evaluation report", "", *results_block("en", results)]
@@ -343,14 +438,13 @@ def main() -> None:
         report += ["", "## Per-question results", ""]
         report += ["| id | status | correct | citation precision | failed checks |", "|---|---|---|---|---|"]
         for r in rows:
-            precision = "–" if r["citation_precision"] is None else f"{r['citation_precision']:.2f}"
+            p = "–" if r["citation_precision"] is None else f"{r['citation_precision']:.2f}"
             report.append(
-                f"| {r['id']} | {r['status']} | {'✅' if r['correct'] else '❌'} | {precision} "
+                f"| {r['id']} | {r['status']} | {'✅' if r['correct'] else '❌'} | {p} "
                 f"| {' / '.join(r['failed_checks']) or '–'} |"
             )
-
-    if not args.offline or not REPORT.exists():  # an offline run never overwrites a full report
-        REPORT.write_text("\n".join(report) + "\n", encoding="utf-8")
+    if not args.offline or not REPORT.exists() or "offline run" in REPORT.read_text(encoding="utf-8"):
+        REPORT.write_text("\n".join(report) + "\n", encoding="utf-8")  # an offline run never overwrites a full one
         print(f"Report written to {REPORT}")
     if args.update_readme:
         for lang, path in READMES.items():

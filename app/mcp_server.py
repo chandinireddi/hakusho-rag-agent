@@ -30,14 +30,21 @@ def search_white_papers(query: str, k: int = 5) -> list[dict]:
     Returns passages with document title, ministry and PDF page. Japanese keywords work best."""
     hits = _c().retriever.search(query, k=max(1, min(k, 10)))
     return [
-        {"title": h.chunk.title, "ministry": h.chunk.ministry, "page": h.chunk.page, "text": h.chunk.text} for h in hits
+        {
+            "title": h.chunk.title,
+            "ministry": h.chunk.ministry,
+            "page": h.chunk.page,
+            "kind": h.chunk.kind,
+            "text": h.chunk.text,
+        }
+        for h in hits
     ]
 
 
 @mcp.tool(annotations=READ_ONLY)
 def ask_white_papers(question: str) -> dict:
     """Answer a question (Japanese or English) from the white papers with page-level citations.
-    `checks` is the 4-item answer inspection; status is 'answered' only if all checks pass,
+    `checks` is the 5-point answer inspection; status is 'answered' only if all checks pass,
     and 'insufficient_evidence' when the documents do not contain the answer."""
     from app.main import Run, to_response
 
@@ -46,7 +53,9 @@ def ask_white_papers(question: str) -> dict:
     run = Run.start(req)
     state = c.graph.invoke(run.state, run.config)
     res = to_response(req, run, state, c.settings)
-    return res.model_dump(include={"answer", "status", "citations", "checks", "unsupported_claims", "numeric_issues"})
+    return res.model_dump(
+        include={"answer", "status", "citations", "checks", "unsupported_claims", "numeric_issues", "context_issues"}
+    )
 
 
 if __name__ == "__main__":

@@ -27,7 +27,7 @@ def test_happy_path_answer_with_citation(fake_llm, retriever, settings):
     assert state["status"] == "answered"
     assert state["numeric_issues"] == []
     assert state["context"][0].doc_id == "env"
-    assert len(state["checks"]) == 4 and all(c["passed"] for c in state["checks"])
+    assert len(state["checks"]) == 5 and all(c["passed"] for c in state["checks"])
     assert [t["node"] for t in state["trace"]] == ["analyze", "retrieve", "grade", "generate", "verify"]
 
 
@@ -122,3 +122,41 @@ def test_verifier_sees_only_the_cited_passages_numbered_like_the_answer(fake_llm
     assert '<passage id="2"' not in judged  # the uncited passage is not shown to the judge
     assert '<passage id="1"' in judged  # the cited one is renumbered to match the answer's [1]
     assert len(state["context"]) == 2
+
+
+def test_wrong_scale_is_caught_even_though_the_digits_match(fake_llm, settings, chunks):
+    from app.ingest import Chunk
+    from app.retriever import HybridRetriever
+
+    mext = Chunk("mext:p22:c0", "mext", "文部科学白書", "文部科学省", 22, "学校図書館図書の整備に単年度199億円を措置。")
+    retriever = HybridRetriever([mext, *chunks], settings)
+    fake_llm.queue(QueryPlan, QueryPlan(language="ja", search_queries=["学校図書館 図書 整備"]))
+    fake_llm.queue(RelevanceGrade, RelevanceGrade(relevant_ids=[1]))
+    fake_llm.queue(DraftAnswer, DraftAnswer(answer="単年度199万円です[1]。"))
+    fake_llm.queue(GroundednessCheck, GroundednessCheck(grounded=True, unsupported_claims=[]))
+
+    state = _ask(build_graph(fake_llm, retriever, settings), "学校図書館図書の予算は？")
+
+    assert state["status"] == "partially_supported"
+    failed = [c["name"] for c in state["checks"] if not c["passed"]]
+    assert failed == ["数値照合（値・単位）"]
+
+
+def test_number_from_the_wrong_sentence_fails_the_context_check(fake_llm, settings, chunks):
+    from app.ingest import Chunk
+    from app.retriever import HybridRetriever
+
+    text = "日本の人口は2008年をピークに減少に転じた。単身世帯の割合は2020年に38.0%となった。"
+    mhlw = Chunk("mhlw:p3:c9", "mhlw", "厚生労働白書", "厚生労働省", 3, text)
+    retriever = HybridRetriever([mhlw, *chunks[:1], *chunks[2:]], settings)
+    fake_llm.queue(QueryPlan, QueryPlan(language="ja", search_queries=["人口 ピーク"]))
+    fake_llm.queue(RelevanceGrade, RelevanceGrade(relevant_ids=[1]))
+    fake_llm.queue(DraftAnswer, DraftAnswer(answer="日本の人口は2020年をピークに減少に転じました[1]。"))
+    fake_llm.queue(GroundednessCheck, GroundednessCheck(grounded=True, unsupported_claims=[]))
+
+    state = _ask(build_graph(fake_llm, retriever, settings), "人口のピークは？")
+
+    assert state["numeric_issues"] == []  # 2020年 does occur in the passage…
+    assert "2020年" in state["context_issues"][0]  # …but in the sentence about single households
+    failed = [c["name"] for c in state["checks"] if not c["passed"]]
+    assert failed == ["数値の出典文照合"]

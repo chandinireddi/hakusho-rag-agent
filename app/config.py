@@ -13,8 +13,13 @@ class Settings(BaseSettings):
 
     # --- LLM / embeddings -------------------------------------------------
     openai_api_key: str = ""
+    openai_base_url: str = ""  # any OpenAI-compatible endpoint (vLLM, Ollama, Azure OpenAI v1 …); empty = OpenAI
     chat_model: str = "gpt-4o-mini"
+    vision_model: str = ""  # empty = same as chat_model; must accept images
     embedding_model: str = "text-embedding-3-small"
+    # USD per million tokens, used for the per-answer cost estimate (set to match your model)
+    price_input_per_mtok: float = 0.15
+    price_output_per_mtok: float = 0.60
     llm_temperature: float = 0.0  # deterministic output → reproducible evaluation
 
     # --- Paths ------------------------------------------------------------
@@ -25,6 +30,10 @@ class Settings(BaseSettings):
     chunk_size: int = Field(500, ge=100, le=2000)
     chunk_overlap: int = Field(100, ge=0, le=500)
     min_chunk_chars: int = 30
+
+    # --- Figures (charts and tables read by the vision model) -------------
+    figure_reading: bool = True
+    max_figures: int = Field(200, ge=0, le=1000)
 
     # --- Retrieval --------------------------------------------------------
     retrieve_k: int = Field(8, ge=1, le=30)  # candidates returned by hybrid search
@@ -42,6 +51,8 @@ class Settings(BaseSettings):
 
     # --- API --------------------------------------------------------------
     allowed_origins: list[str] = ["http://localhost:8000", "http://127.0.0.1:8000"]
+    rate_limit_per_minute: int = Field(20, ge=0)  # per client IP on /api/ask*; 0 = off
+    memory_backend: str = Field("sqlite", pattern="^(sqlite|memory)$")  # conversation memory
 
 
 @lru_cache

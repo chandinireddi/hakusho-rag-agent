@@ -2,7 +2,7 @@
 
 const EXAMPLES = [
   "COP15第二部はどこで開催されましたか？",
-  "ひきこもり状態の期間はどのくらい長期化していますか？",
+  "ひきこもり状態が7年以上の人は15〜39歳で何％ですか？",
   "Where is Rapidus building its next-generation chip plant?",
 ];
 
@@ -62,6 +62,14 @@ function renderChecks(checks) {
         el("span", { class: "check-detail" }, c.detail)))));
 }
 
+/** Collapsible evidence image: the cited lines (or chart) highlighted on the PDF page. */
+function renderEvidence(c) {
+  const img = el("img", { alt: `p.${c.page} の根拠箇所（ハイライト）`, loading: "lazy", class: "evidence-img" });
+  const box = el("details", { class: "evidence" }, el("summary", {}, "根拠箇所をページ上で表示"), img);
+  box.addEventListener("toggle", () => { if (box.open && !img.src) img.src = c.evidence_url; });
+  return box;
+}
+
 /* ---------- rendering ---------- */
 function addTraceStep(step) {
   $("trace").hidden = false;
@@ -89,7 +97,8 @@ function renderResult(data) {
     el("div", { class: "card-head" },
       el("span", { class: `badge ${status.cls}` }, status.label),
       el("span", { class: "meta" },
-        `${(data.latency_ms / 1000).toFixed(1)} 秒 · ${data.total_tokens.toLocaleString()} tokens · ${data.model}`)),
+        `${(data.latency_ms / 1000).toFixed(1)} 秒 · ${data.total_tokens.toLocaleString()} tokens · ` +
+        `$${(data.estimated_cost_usd ?? 0).toFixed(4)} · ${data.model}`)),
   );
   if (data.standalone_question && data.standalone_question !== data.question) {
     card.append(el("p", { class: "queries" }, `前の会話を踏まえて「${data.standalone_question}」と解釈しました`));
@@ -105,8 +114,14 @@ function renderResult(data) {
 
   if (data.numeric_issues.length) {
     card.append(el("div", { class: "msg warn" },
-      el("strong", {}, "数値照合で出典と一致しなかった記述（PDFでご確認ください）："),
+      el("strong", {}, "数値（値・単位・桁）が出典と一致しなかった記述（PDFでご確認ください）："),
       el("ul", {}, data.numeric_issues.map((c) => el("li", {}, c)))));
+  }
+
+  if ((data.context_issues || []).length) {
+    card.append(el("div", { class: "msg warn" },
+      el("strong", {}, "別の文から取られた可能性のある数値（PDFでご確認ください）："),
+      el("ul", {}, data.context_issues.map((c) => el("li", {}, c)))));
   }
 
   if (data.citations.length) {
@@ -116,8 +131,10 @@ function renderResult(data) {
           el("span", { class: "src-ref" }, c.ref),
           el("span", { class: "src-title" }, c.title),
           el("span", { class: "src-page" }, `${c.ministry} · p.${c.page}`),
+          c.kind === "figure" ? el("span", { class: "src-kind" }, "図表（AI読み取り）") : "",
           el("a", { href: c.url, target: "_blank", rel: "noopener" }, "PDFを開く ↗")),
-        el("blockquote", {}, c.snippet)))));
+        el("blockquote", {}, c.snippet),
+        c.evidence_url ? renderEvidence(c) : "")))));
   }
 
   if (data.search_queries.length) {
@@ -219,5 +236,5 @@ fetch("/api/documents").then((r) => r.json()).then((docs) => {
 
 fetch("/api/health").then((r) => r.json()).then((h) => {
   $("health").textContent =
-    `${h.documents} 文書 · ${h.chunks} チャンク · ${h.dense_retrieval ? "Hybrid" : "BM25"} · v${h.version}`;
+    `${h.documents} 文書 · ${h.chunks} チャンク（図表 ${h.figures ?? 0}） · ${h.dense_retrieval ? "Hybrid" : "BM25"} · v${h.version}`;
 }).catch(() => ($("health").textContent = "サーバーに接続できません"));

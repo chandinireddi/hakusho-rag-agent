@@ -1,32 +1,32 @@
 from app.ingest import Chunk
-from eval.fault_injection import build_samples, confusion_metrics, run
+from eval.fault_injection import CATEGORIES, build_samples, run
+
+TEXT = (
+    "学校図書館図書の整備に単年度199億円を措置している。"
+    "日本の人口は2008年をピークに減少に転じている。"
+    "単身世帯の割合は2020年に38.0%となっている。"
+)
 
 
-def test_one_digit_errors_are_created_and_caught_by_the_rule_check():
-    chunk = Chunk("d:p1:c0", "d", "白書", "省", 1, "学校図書館図書の整備に単年度199億円を措置している。")
-    samples = build_samples([chunk], [{"doc_id": "d", "pages": [1]}])
-
-    assert len(samples) == 1
-    assert samples[0].correct != samples[0].corrupted  # exactly one digit was changed
-    result = run(samples)["Rule-based number check"]
-    assert (result["tp"], result["fp"], result["fn"], result["tn"]) == (1, 0, 0, 1)
-    assert result["precision"] == result["recall"] == result["f1"] == 1.0
-    assert result["false_alarm"] == 0.0
+def test_every_category_is_built_from_real_sentences():
+    samples = build_samples([Chunk("d:p1:c0", "d", "白書", "省", 1, TEXT)])
+    assert set(samples) == set(CATEGORIES)
+    for group in samples.values():
+        assert len(group) == 1  # at most one per page and category
+        assert group[0].correct != group[0].corrupted
+        assert group[0].correct.endswith("[1]。")
 
 
-def test_confusion_metrics_with_a_noisy_verifier():
-    # 4 samples: flags 3 of 4 corrupted sentences and 1 of 4 correct sentences
-    m = confusion_metrics([(False, True), (False, True), (True, True), (False, False)])
-    assert (m["tp"], m["fp"], m["fn"], m["tn"]) == (3, 1, 1, 3)
-    assert m["precision"] == m["recall"] == m["f1"] == 0.75
-    assert m["false_alarm"] == 0.25
+def test_deployed_rules_beat_the_digit_baseline_without_false_alarms():
+    samples = build_samples([Chunk("d:p1:c0", "d", "白書", "省", 1, TEXT)])
+    result = run(samples)
+    for cat in CATEGORIES:
+        assert result["quantity+context"][cat]["caught"] == 1
+        assert result["quantity+context"][cat]["false_alarms"] == 0
+    assert result["digits"]["scale_unit"]["caught"] == 0 or "%" in samples["scale_unit"][0].correct
 
 
-def test_hard_samples_swap_in_a_number_from_the_same_passage_and_slip_past_the_rule_check():
-    chunk = Chunk("d:p1:c0", "d", "白書", "省", 1, "人口は2008年をピークに減少に転じ、2022年には1億2,500万人となった。")
-    samples = build_samples([chunk], [{"doc_id": "d", "pages": [1]}], hard=True)
-
-    assert samples and all(s.correct != s.corrupted for s in samples)
-    result = run([], hard_samples=samples)["Rule-based number check (hard)"]
-    assert result["recall"] == 0.0  # the documented blind spot: every number exists somewhere in the passage
-    assert result["false_alarm"] == 0.0
+def test_runs_are_reproducible():
+    chunk = Chunk("d:p1:c0", "d", "白書", "省", 1, TEXT)
+    a, b = build_samples([chunk]), build_samples([chunk])
+    assert [s.corrupted for g in a.values() for s in g] == [s.corrupted for g in b.values() for s in g]

@@ -1,6 +1,6 @@
 [project]
 name = "hakusho-rag-agent"
-version = "2.4.0"
+version = "3.0.0"
 description = "Multimodal corrective RAG agent (LangGraph) over Japanese government white papers: hybrid retrieval, chart reading (layout detection + VLM), highlighted evidence and a 5-point answer inspection with quantity-aware number checks"
 requires-python = ">=3.11"
 

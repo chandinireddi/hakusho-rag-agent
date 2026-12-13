@@ -9,8 +9,9 @@ Why an agent instead of a single prompt?
 * analyze    : resolves follow-up questions ("それはいつ?") using the conversation history
 * grade      : drops passages that only *look* relevant (precision before generation)
 * rewrite    : self-corrects a failed search instead of answering from weak context
-* verify     : 4-item answer inspection (citations present / no invented citation numbers /
-               numbers match the cited pages / LLM fact-check). "answered" only if all 4 pass.
+* verify     : 5-point answer inspection (citations present / no invented citation numbers /
+               numbers match value + unit + scale / numbers come from the right statement /
+               LLM fact-check). "answered" only if all 5 pass.
 * no_answer  : the system says "not found" rather than hallucinating
 
 Conversation memory uses a LangGraph checkpointer: the state of each `thread_id` is kept
@@ -29,7 +30,7 @@ from langgraph.graph import END, START, StateGraph
 
 from app import prompts
 from app.config import Settings
-from app.grounding import check_numbers
+from app.grounding import CONTEXT_CHECK, QUANTITY_CHECK, check_context, check_quantities
 from app.ingest import Chunk
 from app.retriever import Hit, HybridRetriever
 from app.schemas import DraftAnswer, GroundednessCheck, QueryPlan, RelevanceGrade
@@ -40,7 +41,7 @@ NODE_LABELS = {
     "grade": "関連性を評価",
     "rewrite": "検索クエリを再生成",
     "generate": "根拠付き回答を生成",
-    "verify": "回答を検品（4項目）",
+    "verify": "回答を検品（5項目）",
     "no_answer": "回答不可と判定",
 }
 
@@ -61,7 +62,8 @@ class AgentState(TypedDict, total=False):
     cited_ids: list[int]
     status: str
     unsupported_claims: list[str]
-    numeric_issues: list[str]
+    numeric_issues: list[str]  # quantity check (value + unit + scale)
+    context_issues: list[str]  # numbers taken from the wrong statement
     removed_citations: int  # citation numbers the LLM invented (removed by renumber_citations)
     checks: list[dict]  # answer inspection results: {"name", "passed", "detail"}
     trace: list[dict]  # no reducer on purpose: the request sends trace=[] to reset it each turn
@@ -101,10 +103,16 @@ def renumber_citations(answer: str, n_passages: int) -> tuple[str, list[int], in
 
 
 def inspect_answer(
-    cited: list[int], removed: int, numeric_issues: list[str], grounded: bool, n_unsupported: int
+    cited: list[int],
+    removed: int,
+    numeric_issues: list[str],
+    grounded: bool,
+    n_unsupported: int,
+    context_issues: list[str] | None = None,
 ) -> list[dict]:
     """Answer inspection sheet (検品表). Same idea as visual inspection before shipping:
-    every answer passes 4 checks, and any failed check downgrades the status."""
+    every answer passes 5 checks (three of them plain code), and any failed check downgrades the status."""
+    context_issues = context_issues or []
     return [
         {
             "name": "出典の付与",
@@ -117,9 +125,18 @@ def inspect_answer(
             "detail": "存在しない出典番号なし" if not removed else f"存在しない出典番号 {removed}件を検出・除去",
         },
         {
-            "name": "数値照合（ルール）",
+            "name": QUANTITY_CHECK,
             "passed": not numeric_issues,
-            "detail": "全ての数値が出典と一致" if not numeric_issues else f"出典と不一致 {len(numeric_issues)}件",
+            "detail": "全ての数値が単位・桁まで出典と一致"
+            if not numeric_issues
+            else f"出典と不一致 {len(numeric_issues)}件",
+        },
+        {
+            "name": CONTEXT_CHECK,
+            "passed": not context_issues,
+            "detail": "全ての数値が該当する出典文から引用"
+            if not context_issues
+            else f"別の文から取られた可能性 {len(context_issues)}件",
         },
         {
             "name": "事実確認（LLM）",
@@ -271,9 +288,12 @@ def build_graph(llm: Any, retriever: HybridRetriever, settings: Settings, checkp
             ],
             config,
         )
-        numeric = check_numbers(state["answer"], context, cited)
+        numeric = check_quantities(state["answer"], context, cited)
+        context_issues = check_context(state["answer"], context, cited)
         unsupported = [] if check.grounded else check.unsupported_claims
-        checks = inspect_answer(cited, state.get("removed_citations", 0), numeric, check.grounded, len(unsupported))
+        checks = inspect_answer(
+            cited, state.get("removed_citations", 0), numeric, check.grounded, len(unsupported), context_issues
+        )
         passed = sum(c["passed"] for c in checks)
         failed = [c["name"] for c in checks if not c["passed"]]
         detail = f"{passed}/{len(checks)} 項目合格" + (f" – 要確認: {'・'.join(failed)}" if failed else "")
@@ -282,6 +302,7 @@ def build_graph(llm: Any, retriever: HybridRetriever, settings: Settings, checkp
                 "status": "answered" if not failed else "partially_supported",
                 "unsupported_claims": unsupported,
                 "numeric_issues": numeric,
+                "context_issues": context_issues,
                 "checks": checks,
                 "history": _turn(state, state["answer"]),
             },
@@ -299,6 +320,7 @@ def build_graph(llm: Any, retriever: HybridRetriever, settings: Settings, checkp
                 "context": [],
                 "unsupported_claims": [],
                 "numeric_issues": [],
+                "context_issues": [],
                 "removed_citations": 0,
                 "checks": [],
                 "history": _turn(state, answer),
