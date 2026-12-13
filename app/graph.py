@@ -75,6 +75,7 @@ class AgentState(TypedDict, total=False):
 # Helpers
 # --------------------------------------------------------------------------- #
 _CITE = re.compile(r"\[(\d+(?:\s*[,、]\s*\d+)*)\]")
+_FULLWIDTH_CITE = re.compile(r"[【［]\s*(\d+(?:\s*[,、，]\s*\d+)*)\s*[】］]")
 
 
 def renumber_citations(answer: str, n_passages: int) -> tuple[str, list[int], int]:
@@ -83,6 +84,7 @@ def renumber_citations(answer: str, n_passages: int) -> tuple[str, list[int], in
 
     Returns (answer, order, removed): `order[m-1]` is the original passage number of [m],
     and `removed` counts invented references, which the inspection reports as a defect."""
+    answer = _FULLWIDTH_CITE.sub(r"[\1]", answer)  # 【1】/［1］ → [1]
     order: list[int] = []
     removed = 0
 

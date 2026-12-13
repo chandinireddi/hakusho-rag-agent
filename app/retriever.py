@@ -5,6 +5,7 @@ RRF is used instead of adding raw scores because BM25 scores (0‥30+) and cosin
 similarities (0‥1) are on incomparable scales; RRF only needs ranks.
 """
 
+import hashlib
 import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -57,13 +58,18 @@ class HybridRetriever:
 
     def _load_embeddings(self, fingerprint: str) -> np.ndarray:
         model = self.settings.embedding_model
-        cache = self.settings.cache_dir / f"emb-{model}-{fingerprint}.npy"
+        texts = [f"{c.title}\n{c.text}" for c in self.chunks]  # title adds document context
+        # The cache key covers the exact texts, so a changed chunk set (e.g. charts re-read by
+        # another vision model) can never reuse embeddings of a different corpus.
+        digest = hashlib.sha256("\x1e".join([fingerprint, model, *texts]).encode("utf-8")).hexdigest()[:16]
+        cache = self.settings.cache_dir / f"emb-{model}-{digest}.npy"
         if cache.exists():
-            logger.info("Loaded embeddings from cache (%s)", cache.name)
-            return np.load(cache)
+            matrix = np.load(cache)
+            if matrix.shape[0] == len(texts):
+                logger.info("Loaded embeddings from cache (%s)", cache.name)
+                return matrix
         logger.info("Embedding %d chunks with %s …", len(self.chunks), model)
         vectors: list[list[float]] = []
-        texts = [f"{c.title}\n{c.text}" for c in self.chunks]  # title adds document context
         for i in range(0, len(texts), 128):
             vectors.extend(self.embed_fn(texts[i : i + 128]))
         matrix = _l2_normalize(np.asarray(vectors, dtype=np.float32))

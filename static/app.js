@@ -134,7 +134,7 @@ function renderResult(data) {
           c.kind === "figure" ? el("span", { class: "src-kind" }, "図表（AI読み取り）") : "",
           el("a", { href: c.url, target: "_blank", rel: "noopener" }, "PDFを開く ↗")),
         el("blockquote", {}, c.snippet),
-        c.evidence_url ? renderEvidence(c) : "")))));
+        c.evidence_url ? renderEvidence(c) : ""))));
   }
 
   if (data.search_queries.length) {

@@ -31,7 +31,7 @@ def test_dense_retrieval_with_stub_embeddings(chunks, settings):
     assert r.dense_enabled
     hits = r.search("chip factory", mode="dense", k=1)  # English query, no shared tokens
     assert hits[0].chunk.doc_id == "meti"
-    assert (settings.cache_dir / f"emb-{settings.embedding_model}-t.npy").exists()
+    assert list(settings.cache_dir.glob(f"emb-{settings.embedding_model}-*.npy"))
 
 
 def test_embedding_outage_falls_back_to_bm25(chunks, settings):
@@ -47,3 +47,17 @@ def test_embedding_outage_falls_back_to_bm25(chunks, settings):
     hits = r.search("Rapidus 半導体")  # must not raise
     assert hits[0].chunk.doc_id == "meti"
     assert all(h.dense_rank is None for h in hits)  # BM25 only
+
+
+def test_embedding_cache_is_not_reused_for_a_different_chunk_set(chunks, settings):
+    calls = []
+
+    def embed(texts):
+        calls.append(len(texts))
+        return [[1.0, 0.0] for _ in texts]
+
+    HybridRetriever(chunks, settings, embed_fn=embed, fingerprint="same")
+    HybridRetriever(chunks, settings, embed_fn=embed, fingerprint="same")  # cached
+    r = HybridRetriever(chunks[:3], settings, embed_fn=embed, fingerprint="same")  # fewer chunks: re-embed
+    assert calls == [4, 3]
+    assert r.search("Rapidus", mode="hybrid")  # no shape mismatch
