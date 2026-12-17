@@ -82,3 +82,10 @@ def test_figure_tables_keep_units_in_the_header():
     ctx = _ctx(table, kind="figure")
     assert check_quantities("図表によると2023年度は199億円です[1]。", ctx, [1]) == []
     assert check_context("図表によると2023年度は199億円です[1]。", ctx, [1]) == []
+
+
+def test_citation_after_the_full_stop_counts_for_that_sentence():
+    ctx = _ctx("2022年10月に国民運動を開始。")
+    answer = "国民運動は2022年10月に開始されました。[1]"
+    assert check_quantities(answer, ctx, [1]) == []
+    assert check_digits(answer, ctx, [1]) == []

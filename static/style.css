@@ -122,6 +122,7 @@ button { font: inherit; cursor: pointer; }
 .badge.ok { color: var(--ok); background: var(--ok-bg); }
 .badge.warn { color: var(--warn); background: var(--warn-bg); }
 .badge.none { color: var(--muted); background: var(--bg); }
+.badge.ai { color: #6b21a8; background: #f3e8ff; }
 .meta { font-family: "DM Mono", monospace; font-size: .72rem; color: var(--muted); }
 
 .answer { font-size: 1rem; line-height: 1.95; white-space: pre-wrap; margin-bottom: 1.25rem; }

@@ -69,6 +69,9 @@ _APPROX = re.compile(r"(約|およそ|概ね|おおむね|ほぼ|about|approxima
 _EN_SCALE_RE = re.compile(r"\s*(thousand|million|billion|trillion)\b")
 _PAREN = re.compile(r"\s*[（(][^（）()]{1,12}[）)]")  # 「2008（平成20）年」: skip the era year
 _THOUSANDS = re.compile(r"(?<=\d),(?=\d{3})")
+# a digit then a line break then a scale/unit (「38\n億円」), or a scale then a line break then digits
+# (「1億\n2,495万」). Digit-newline-digit is left alone: in tables those are two separate cells.
+_BROKEN = re.compile(r"(?<=\d)[ \t]*\n[ \t]*(?=[万億兆円%人件年月日か])|(?<=[万億兆])[ \t]*\n[ \t]*(?=\d)")
 _WARI = re.compile(r"(\d+(?:\.\d+)?)割")
 _BU = re.compile(r"(\d+)割(\d)分")
 
@@ -93,8 +96,10 @@ class Quantity:
 
 
 def normalize(text: str) -> str:
-    """NFKC (２０２３ → 2023, ％ → %), thousands separators removed, 割 and 割分 → %."""
+    """NFKC (２０２３ → 2023, ％ → %), thousands separators removed, 割 and 割分 → %, and line breaks
+    that the PDF layout put inside a quantity removed (「単年度38\n億円」 → 「単年度38億円」)."""
     text = unicodedata.normalize("NFKC", text)
+    text = _BROKEN.sub("", text)
     text = _THOUSANDS.sub("", text)
     text = _BU.sub(lambda m: f"{int(m.group(1)) * 10 + int(m.group(2))}%", text)
     return _WARI.sub(lambda m: f"{float(m.group(1)) * 10:g}%", text)

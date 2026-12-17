@@ -11,7 +11,9 @@ Why an agent instead of a single prompt?
 * rewrite    : self-corrects a failed search instead of answering from weak context
 * verify     : 5-point answer inspection (citations present / no invented citation numbers /
                numbers match value + unit + scale / numbers come from the right statement /
-               LLM fact-check). "answered" only if all 5 pass.
+               LLM fact-check). "answered" only if all 5 pass, and "answered_ai_figure" when the
+               answer also rests on a chart read by the vision model (the checks cannot verify that
+               reading, so the user is told to look at the chart).
 * no_answer  : the system says "not found" rather than hallucinating
 
 Conversation memory uses a LangGraph checkpointer: the state of each `thread_id` is kept
@@ -84,7 +86,7 @@ def renumber_citations(answer: str, n_passages: int) -> tuple[str, list[int], in
 
     Returns (answer, order, removed): `order[m-1]` is the original passage number of [m],
     and `removed` counts invented references, which the inspection reports as a defect."""
-    answer = _FULLWIDTH_CITE.sub(r"[\1]", answer)  # 【1】/［1］ → [1]
+    answer = _FULLWIDTH_CITE.sub(r"[\1]", answer)  # 【1】／［1］ written by the LLM → [1]
     order: list[int] = []
     removed = 0
 
@@ -104,14 +106,31 @@ def renumber_citations(answer: str, n_passages: int) -> tuple[str, list[int], in
     return _CITE.sub(_sub, answer).strip(), order, removed
 
 
-_NOT_FOUND = ("資料には記載がありません", "記載はありません", "not mentioned in the", "do not contain", "does not contain",
-              "no information", "not found in the")
+_NOT_FOUND = (
+    "資料には記載がありません",
+    "記載はありません",
+    "not mentioned in the",
+    "do not contain",
+    "does not contain",
+    "no information",
+    "not found in the",
+)
 
 
 def is_not_found(answer: str) -> bool:
     """An uncited answer that only says the documents do not contain the answer is a refusal."""
     low = answer.lower()
     return any(p.lower() in low for p in _NOT_FOUND)
+
+
+def answer_status(failed: list[str], cited_chunks: list) -> str:
+    """All checks passed → "answered"; but when a cited passage is a chart read by the vision model,
+    the checks only prove the answer matches that *reading*, not the chart itself: say so."""
+    if failed:
+        return "partially_supported"
+    if any(getattr(c, "kind", "text") == "figure" for c in cited_chunks):
+        return "answered_ai_figure"
+    return "answered"
 
 
 def inspect_answer(
@@ -323,7 +342,7 @@ def build_graph(llm: Any, retriever: HybridRetriever, settings: Settings, checkp
         detail = f"{passed}/{len(checks)} 項目合格" + (f" – 要確認: {'・'.join(failed)}" if failed else "")
         return (
             {
-                "status": "answered" if not failed else "partially_supported",
+                "status": answer_status(failed, [context[i - 1] for i in cited]),
                 "unsupported_claims": unsupported,
                 "numeric_issues": numeric,
                 "context_issues": context_issues,

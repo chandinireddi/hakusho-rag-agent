@@ -160,3 +160,37 @@ def test_number_from_the_wrong_sentence_fails_the_context_check(fake_llm, settin
     assert "2020年" in state["context_issues"][0]  # …but in the sentence about single households
     failed = [c["name"] for c in state["checks"] if not c["passed"]]
     assert failed == ["数値の出典文照合"]
+
+
+def test_full_width_citation_brackets_are_normalised():
+    text, order, removed = renumber_citations("21.5%です【1】。根拠［2］。", n_passages=2)
+    assert (text, order, removed) == ("21.5%です[1]。根拠[2]。", [1, 2], 0)
+
+
+def test_uncited_not_found_answer_is_a_refusal(fake_llm, retriever, settings):
+    fake_llm.queue(QueryPlan, QueryPlan(language="ja", search_queries=["人口 減少"]))
+    fake_llm.queue(RelevanceGrade, RelevanceGrade(relevant_ids=[1]))
+    fake_llm.queue(DraftAnswer, DraftAnswer(answer="資料には記載がありません。"))
+
+    state = _ask(build_graph(fake_llm, retriever, settings), "万博の来場者数は？")
+
+    assert state["status"] == "insufficient_evidence"
+    assert "GroundednessCheck" not in fake_llm.calls  # no judge call needed
+
+
+def test_answer_resting_on_an_ai_read_chart_is_flagged(fake_llm, settings, chunks):
+    from app.ingest import Chunk
+    from app.retriever import HybridRetriever
+
+    table = "【図表（AI読み取り）】ひきこもり状態の期間\n| 期間 | 割合 |\n|---|---|\n| 7年以上 | 21.5% |"
+    fig = Chunk("mhlw:p11:f0", "mhlw", "厚生労働白書", "厚生労働省", 11, table, "figure", [[0, 0, 10, 10]])
+    retriever = HybridRetriever([fig, *chunks], settings)
+    fake_llm.queue(QueryPlan, QueryPlan(language="ja", search_queries=["ひきこもり 期間 7年以上"]))
+    fake_llm.queue(RelevanceGrade, RelevanceGrade(relevant_ids=[1]))
+    fake_llm.queue(DraftAnswer, DraftAnswer(answer="図表によると7年以上は21.5%です[1]。"))
+    fake_llm.queue(GroundednessCheck, GroundednessCheck(grounded=True, unsupported_claims=[]))
+
+    state = _ask(build_graph(fake_llm, retriever, settings), "ひきこもりが7年以上の割合は？")
+
+    assert all(c["passed"] for c in state["checks"])
+    assert state["status"] == "answered_ai_figure"  # passed, but the chart reading itself is unverified

@@ -1,0 +1,387 @@
+{
+ "description": "Figure boxes on 25 pages drawn with random.Random(2026).sample from all 113 pages. A figure is a chart, graph, data table or diagram that carries information. Photos, logos and blocks of sentences inside a frame are 'ignore' regions: a detection there is neither a hit nor a false alarm. Boxes are in pdfplumber page coordinates (points), drawn on a 50-pt grid, so edges are accurate to a few points.",
+ "labelled_with": "python -m eval.figure_eval --grid out/  (renders each page with the coordinate grid)",
+ "review_status": "drawn with an AI assistant on a coordinate-grid render; all 25 pages reviewed by the author on 2026-12-18 with --overlay; labelling conventions (one box per framed panel, connected charts as one figure) kept as first drawn, before scores were known",
+ "pages": [
+  {
+   "doc_id": "000039238",
+   "page": 1,
+   "figures": [],
+   "ignore": [
+    [
+     5,
+     480,
+     830,
+     580
+    ]
+   ]
+  },
+  {
+   "doc_id": "000039238",
+   "page": 11,
+   "figures": [],
+   "ignore": [
+    [
+     310,
+     298,
+     420,
+     355
+    ],
+    [
+     683,
+     470,
+     815,
+     525
+    ]
+   ]
+  },
+  {
+   "doc_id": "000039238",
+   "page": 14,
+   "figures": [
+    [
+     303,
+     230,
+     835,
+     540
+    ]
+   ],
+   "ignore": []
+  },
+  {
+   "doc_id": "000039238",
+   "page": 15,
+   "figures": [],
+   "ignore": [
+    [
+     540,
+     177,
+     742,
+     285
+    ]
+   ]
+  },
+  {
+   "doc_id": "000039238",
+   "page": 16,
+   "figures": [
+    [
+     0,
+     298,
+     330,
+     545
+    ]
+   ],
+   "ignore": [
+    [
+     585,
+     450,
+     815,
+     530
+    ]
+   ]
+  },
+  {
+   "doc_id": "001124666",
+   "page": 2,
+   "figures": [],
+   "ignore": []
+  },
+  {
+   "doc_id": "001124666",
+   "page": 4,
+   "figures": [],
+   "ignore": [
+    [
+     86.8,
+     218.8,
+     831.9,
+     536.9
+    ]
+   ]
+  },
+  {
+   "doc_id": "001124666",
+   "page": 10,
+   "figures": [
+    [
+     86.8,
+     211.8,
+     456.9,
+     561.9
+    ],
+    [
+     461.9,
+     211.8,
+     831.9,
+     561.9
+    ]
+   ],
+   "ignore": []
+  },
+  {
+   "doc_id": "01point",
+   "page": 1,
+   "figures": [],
+   "ignore": []
+  },
+  {
+   "doc_id": "2023_gaiyo",
+   "page": 2,
+   "figures": [],
+   "ignore": []
+  },
+  {
+   "doc_id": "2023_gaiyo",
+   "page": 5,
+   "figures": [],
+   "ignore": []
+  },
+  {
+   "doc_id": "2023_gaiyo",
+   "page": 11,
+   "figures": [
+    [
+     10,
+     160,
+     355,
+     485
+    ],
+    [
+     410,
+     160,
+     770,
+     485
+    ]
+   ],
+   "ignore": []
+  },
+  {
+   "doc_id": "2023_gaiyo",
+   "page": 13,
+   "figures": [
+    [
+     5,
+     145,
+     375,
+     462
+    ],
+    [
+     390,
+     145,
+     782,
+     462
+    ]
+   ],
+   "ignore": []
+  },
+  {
+   "doc_id": "2023_gaiyo",
+   "page": 14,
+   "figures": [
+    [
+     20,
+     145,
+     758,
+     520
+    ]
+   ],
+   "ignore": []
+  },
+  {
+   "doc_id": "2023_gaiyo",
+   "page": 19,
+   "figures": [
+    [
+     0,
+     115,
+     365,
+     270
+    ],
+    [
+     380,
+     110,
+     762,
+     282
+    ],
+    [
+     0,
+     305,
+     375,
+     518
+    ],
+    [
+     380,
+     320,
+     782,
+     515
+    ]
+   ],
+   "ignore": []
+  },
+  {
+   "doc_id": "2023_gaiyo",
+   "page": 20,
+   "figures": [],
+   "ignore": []
+  },
+  {
+   "doc_id": "2023_gaiyo",
+   "page": 22,
+   "figures": [
+    [
+     5,
+     110,
+     810,
+     450
+    ],
+    [
+     460,
+     445,
+     808,
+     535
+    ]
+   ],
+   "ignore": []
+  },
+  {
+   "doc_id": "2023_gaiyo",
+   "page": 24,
+   "figures": [
+    [
+     5,
+     112,
+     450,
+     290
+    ],
+    [
+     455,
+     120,
+     780,
+     295
+    ],
+    [
+     5,
+     318,
+     255,
+     490
+    ],
+    [
+     258,
+     318,
+     520,
+     490
+    ],
+    [
+     522,
+     318,
+     782,
+     490
+    ]
+   ],
+   "ignore": []
+  },
+  {
+   "doc_id": "2023_gaiyo",
+   "page": 25,
+   "figures": [
+    [
+     0,
+     125,
+     240,
+     290
+    ],
+    [
+     245,
+     125,
+     440,
+     290
+    ],
+    [
+     5,
+     300,
+     440,
+     535
+    ]
+   ],
+   "ignore": [
+    [
+     445,
+     105,
+     782,
+     535
+    ]
+   ]
+  },
+  {
+   "doc_id": "2023_gaiyo",
+   "page": 27,
+   "figures": [],
+   "ignore": [
+    [
+     40,
+     115,
+     735,
+     505
+    ]
+   ]
+  },
+  {
+   "doc_id": "2023_gaiyo",
+   "page": 28,
+   "figures": [
+    [
+     0,
+     190,
+     355,
+     515
+    ],
+    [
+     360,
+     175,
+     782,
+     512
+    ]
+   ],
+   "ignore": []
+  },
+  {
+   "doc_id": "20240719-mxt_soseisk01-000037016_07",
+   "page": 3,
+   "figures": [],
+   "ignore": []
+  },
+  {
+   "doc_id": "20240719-mxt_soseisk01-000037016_07",
+   "page": 14,
+   "figures": [
+    [
+     73,
+     118,
+     595,
+     201
+    ]
+   ],
+   "ignore": [
+    [
+     73,
+     233,
+     595,
+     684
+    ]
+   ]
+  },
+  {
+   "doc_id": "20240719-mxt_soseisk01-000037016_07",
+   "page": 17,
+   "figures": [],
+   "ignore": []
+  },
+  {
+   "doc_id": "20240719-mxt_soseisk01-000037016_07",
+   "page": 21,
+   "figures": [],
+   "ignore": []
+  }
+ ]
+}

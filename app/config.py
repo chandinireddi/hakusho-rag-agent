@@ -15,7 +15,9 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     openai_base_url: str = ""  # any OpenAI-compatible endpoint (vLLM, Ollama, Azure OpenAI v1 …); empty = OpenAI
     chat_model: str = "gpt-4o-mini"
-    vision_model: str = ""  # empty = same as chat_model; must accept images
+    # Reads the charts. gpt-4o-mini mismatched pie-chart colours and legend labels in our tests
+    # (a wrong answer passed all checks); gpt-4o read the same chart correctly. Empty = chat_model.
+    vision_model: str = "gpt-4o"
     embedding_model: str = "text-embedding-3-small"
     # USD per million tokens, used for the per-answer cost estimate (set to match your model)
     price_input_per_mtok: float = 0.15

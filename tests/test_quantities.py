@@ -54,3 +54,14 @@ def test_bare_table_number_matches_the_mantissa_only_when_allowed():
 
 def test_normalize_converts_wari_and_bu():
     assert normalize("3割5分") == "35%"
+
+
+def test_line_break_inside_a_quantity_is_joined():
+    assert [(q.value, q.unit) for q in parse_quantities("単年度38\n億円、総額190億円")] == [
+        (3.8e9, "円"),
+        (1.9e10, "円"),
+    ]
+
+
+def test_table_cells_on_separate_lines_stay_separate():
+    assert [q.value for q in parse_quantities("2008\n2022")] == [2008, 2022]

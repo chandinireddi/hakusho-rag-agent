@@ -29,7 +29,7 @@ from rank_bm25 import BM25Okapi
 from app.config import ROOT, get_settings
 from app.retriever import HybridRetriever
 from app.tokenizer import normalize, tokenize
-from eval import fault_injection
+from eval import fault_injection, figure_eval
 
 GOLDEN = Path(__file__).with_name("golden_set.jsonl")
 REPORT = Path(__file__).with_name("results.md")
@@ -37,6 +37,7 @@ ANSWERS = Path(__file__).with_name("e2e_answers.jsonl")
 READMES = {"en": ROOT / "README_EN.md", "ja": ROOT / "README.md"}
 MARK_START, MARK_END = "<!-- EVAL:START -->", "<!-- EVAL:END -->"
 K = 5
+PASSED = ("answered", "answered_ai_figure")  # all 5 checks passed
 BOOTSTRAP = 2000
 
 TEXT = {
@@ -50,12 +51,13 @@ TEXT = {
         "v1": "v1 (whole-document BM25)",
         "retriever": "Retriever",
         "info": "`{llm}` · `{emb}` · {chunks} chunks ({figures} charts/tables read by `{vlm}`) · "
-        "{n} questions ({a} answerable, {f} need a chart, {u} unanswerable) · {day}",
+        "{n} questions ({a} answerable: {f} need a chart, {p} paraphrased; {u} unanswerable) · {day}",
         "info_offline": "offline run (no API key): BM25 + rule checks · {chunks} chunks · "
-        "{n} questions ({a} answerable, {f} need a chart, {u} unanswerable) · {day}",
+        "{n} questions ({a} answerable: {f} need a chart, {p} paraphrased; {u} unanswerable) · {day}",
         "h_retrieval": "**Retrieval**: is the correct page in the results? {a} answerable questions; "
         "DocHit@1 = correct document ranked first (95% bootstrap CI)",
         "h_chart": "**Chart-only questions** ({f} questions whose answer is printed only inside a chart)",
+        "h_para": "**Paraphrased questions** ({p} questions worded without the source's vocabulary)",
         "h_en": "**Cross-lingual retrieval**: the same questions typed in English, searched as-is "
         "(without the agent's translation step)",
         "h_fault": "**Number-error detection**: fault injection on real sentences from every text page, "
@@ -73,6 +75,9 @@ TEXT = {
             "llm": "LLM judge only",
         },
         "h_e2e": "**Full agent** ({n} questions)",
+        "h_fig": "**Figure detection** against hand-drawn boxes on {pages} randomly sampled pages "
+        "({figures} figures; photos and framed text are ignore regions)",
+        "fig_cols": "| Match | Precision | Recall | F1 | TP / FP / FN | Mean IoU |",
         "metric": "Metric",
         "value": "Value",
         "e2e": [
@@ -82,6 +87,7 @@ TEXT = {
             "Citation precision (cites the correct document)",
             "Refusal accuracy (unanswerable questions)",
             "Inspection pass rate (all 5 checks passed)",
+            "…of which rest on a chart read by AI (flagged to the user)",
             "Latency p50 / p95",
             "Tokens / cost per question",
         ],
@@ -98,12 +104,13 @@ TEXT = {
         "v1": "v1（文書単位BM25）",
         "retriever": "検索方式",
         "info": "`{llm}` · `{emb}` · {chunks} チャンク（`{vlm}` が読み取った図表 {figures} 件） · "
-        "質問 {n} 件（回答可能 {a}、図表が必要 {f}、回答不能 {u}） · {day}",
+        "質問 {n} 件（回答可能 {a}：うち図表が必要 {f}、言い換え {p}／回答不能 {u}） · {day}",
         "info_offline": "オフライン実行（APIキーなし）：BM25 + ルール検査 · {chunks} チャンク · "
-        "質問 {n} 件（回答可能 {a}、図表が必要 {f}、回答不能 {u}） · {day}",
+        "質問 {n} 件（回答可能 {a}：うち図表が必要 {f}、言い換え {p}／回答不能 {u}） · {day}",
         "h_retrieval": "**検索精度**：正しいページが検索結果に入るか。回答可能な質問 {a} 件。"
         "DocHit@1 = 正しい文書が1位（95% ブートストラップ信頼区間）",
         "h_chart": "**図表だけに答えがある質問**（{f} 件）",
+        "h_para": "**言い換えた質問**（原文の言葉を使わずに作った質問 {p} 件）",
         "h_en": "**クロスリンガル検索**：同じ質問を英語で入力し、エージェントの日本語変換を通さずそのまま検索",
         "h_fault": "**数値誤りの検出**：全テキストページの実際の文に誤りを入れたテスト。"
         "{d} / {w} / {s} 件の誤った文と、それぞれの正しい文",
@@ -120,6 +127,9 @@ TEXT = {
             "llm": "LLM判定のみ",
         },
         "h_e2e": "**エージェント全体**（質問 {n} 件）",
+        "h_fig": "**図表検出の精度**：無作為に選んだ {pages} ページに手作業で付けた枠と比較"
+        "（図表 {figures} 件、写真・文章の枠は評価対象外）",
+        "fig_cols": "| 一致の基準 | 適合率 | 再現率 | F1 | TP / FP / FN | 平均IoU |",
         "metric": "指標",
         "value": "値",
         "e2e": [
@@ -129,6 +139,7 @@ TEXT = {
             "出典の適合率（正しい文書を引用）",
             "回答拒否の正解率（回答不能な質問）",
             "検品合格率（5項目すべて合格）",
+            "うちAIが読み取った図表に基づく回答（ユーザーに明示）",
             "レイテンシ p50 / p95",
             "トークン / 費用（1問あたり）",
         ],
@@ -254,7 +265,8 @@ def e2e_summary(rows: list[dict], rows_nofig: list[dict] | None) -> dict:
         "chart_accuracy_nofig": acc(charts_off) if rows_nofig else None,
         "citation_precision": statistics.mean(r["citation_precision"] for r in answerable),
         "refusal_accuracy": acc(negatives),
-        "inspection_pass_rate": sum(r["status"] == "answered" for r in answerable) / len(answerable),
+        "inspection_pass_rate": sum(r["status"] in PASSED for r in answerable) / len(answerable),
+        "ai_figure_share": sum(r["status"] == "answered_ai_figure" for r in answerable) / len(answerable),
         "p50_latency_s": statistics.median(r["latency_s"] for r in rows),
         "p95_latency_s": float(np.percentile([r["latency_s"] for r in rows], 95)),
         "avg_tokens": statistics.mean(r["tokens"] for r in rows),
@@ -313,6 +325,7 @@ def e2e_table(s: dict, t: dict) -> list[str]:
         f(s["citation_precision"]),
         f(s["refusal_accuracy"]),
         f(s["inspection_pass_rate"]),
+        f(s.get("ai_figure_share")),
         f"{s['p50_latency_s']:.1f} s / {s['p95_latency_s']:.1f} s",
         f"{s['avg_tokens']:,.0f} / ${s['avg_cost_usd']:.4f}",
     ]
@@ -327,7 +340,23 @@ def results_block(lang: str, r: dict) -> list[str]:
     block += [t["h_retrieval"].format(**info), "", *retrieval_table(r["v1"], r["retrieval"], t), ""]
     if r["retrieval_chart"]:
         block += [t["h_chart"].format(**info), "", *retrieval_table(None, r["retrieval_chart"], t, with_ci=False), ""]
+    if r.get("retrieval_para"):
+        block += [t["h_para"].format(**info), "", *retrieval_table(None, r["retrieval_para"], t, with_ci=False), ""]
     block += [t["h_en"], "", *retrieval_table(None, r["retrieval_en"], t, with_ci=False), ""]
+    fg = r["figures_eval"]
+    block += [
+        t["h_fig"].format(pages=fg["pages"], figures=fg["figures"]),
+        "",
+        t["fig_cols"],
+        "|---|---:|---:|---:|---:|---:|",
+    ]
+    for thr in (0.5, 0.3):
+        m = fg[thr]
+        block.append(
+            f"| IoU ≥ {thr} | {m['precision']:.2f} | {m['recall']:.2f} | {m['f1']:.2f} "
+            f"| {m['tp']} / {m['fp']} / {m['fn']} | {m['mean_iou']:.2f} |"
+        )
+    block.append("")
     counts = {c: r["faults"]["digits"][c]["n"] for c in fault_injection.CATEGORIES}
     block += [
         t["h_fault"].format(d=counts["digit"], w=counts["wrong_sentence"], s=counts["scale_unit"]),
@@ -365,6 +394,7 @@ def main() -> None:
     golden = load_golden()
     answerable = [c for c in golden if c["doc_id"]]
     charts = [c for c in answerable if c.get("needs_figure")]
+    para = [c for c in answerable if c.get("paraphrase")]
 
     llm = graph = nofig = graph_nofig = None
     if args.offline:
@@ -389,6 +419,7 @@ def main() -> None:
         metrics["hybrid-nofig"] = retrieval_metrics(nofig, answerable, "hybrid")
         if charts:
             chart_metrics["hybrid-nofig"] = retrieval_metrics(nofig, charts, "hybrid")
+    metrics_para = {mode: retrieval_metrics(retriever, para, mode) for mode in modes} if para else {}
     metrics_en = {mode: retrieval_metrics(retriever, answerable, mode, field="question_en") for mode in modes}
     v1 = v1_doc_hit_at_1(retriever.chunks, answerable)
 
@@ -422,14 +453,17 @@ def main() -> None:
             "n": len(golden),
             "a": len(answerable),
             "f": len(charts),
+            "p": len(para),
             "u": len(golden) - len(answerable),
         },
         "offline": args.offline,
         "v1": v1,
         "retrieval": metrics,
         "retrieval_chart": chart_metrics,
+        "retrieval_para": metrics_para,
         "retrieval_en": metrics_en,
         "faults": faults,
+        "figures_eval": figure_eval.evaluate(),
         "summary": summary,
     }
 

@@ -44,7 +44,8 @@ def search_white_papers(query: str, k: int = 5) -> list[dict]:
 @mcp.tool(annotations=READ_ONLY)
 def ask_white_papers(question: str) -> dict:
     """Answer a question (Japanese or English) from the white papers with page-level citations.
-    `checks` is the 5-point answer inspection; status is 'answered' only if all checks pass,
+    `checks` is the 5-point answer inspection; status is 'answered' only if all checks pass
+    ('answered_ai_figure' if the answer also relies on a chart read by the vision model: check the chart),
     and 'insufficient_evidence' when the documents do not contain the answer."""
     from app.main import Run, to_response
 

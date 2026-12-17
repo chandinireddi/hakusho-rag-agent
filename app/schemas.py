@@ -38,7 +38,7 @@ class GroundednessCheck(BaseModel):
 # --------------------------------------------------------------------------- #
 # Public API
 # --------------------------------------------------------------------------- #
-Status = Literal["answered", "partially_supported", "insufficient_evidence"]
+Status = Literal["answered", "answered_ai_figure", "partially_supported", "insufficient_evidence"]
 
 
 class AskRequest(BaseModel):

@@ -8,6 +8,7 @@ const EXAMPLES = [
 
 const STATUS = {
   answered:              { label: "出典で裏付け済み", cls: "ok" },
+  answered_ai_figure:    { label: "検品合格・図表はAI読み取り（原図で確認）", cls: "ai" },
   partially_supported:   { label: "一部未検証の記述あり", cls: "warn" },
   insufficient_evidence: { label: "根拠不足のため回答不可", cls: "none" },
 };
