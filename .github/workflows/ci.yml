@@ -15,7 +15,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     strategy:
       matrix:
         python-version: ["3.11", "3.12"]
@@ -30,9 +30,32 @@ jobs:
         run: ruff check .
       - name: Format
         run: ruff format --check .
-      - name: Tests (offline, fake LLM, no OPENAI_API_KEY needed)
+      - name: Tests (offline, fake LLM, ONNX model, no OPENAI_API_KEY needed)
         run: pytest
-      - name: Figure detection quality gate (labelled pages, IoU 0.5)
+      - name: Figure detection quality gate, geometry rules (labelled pages, IoU 0.5)
         run: python -m eval.figure_eval --min-f1 0.55
+      - name: Figure detection quality gate, shipped ensemble (held-out labelled pages, IoU 0.5)
+        run: python -m eval.detector_eval --min-f1 0.60
       - name: Retrieval quality gate (offline BM25 eval on the real PDFs)
         run: python -m eval.run_eval --offline --min-hit5 0.9
+
+  detector:
+    # Training code: synthetic pages, a short training run, ONNX export (CPU-only PyTorch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: sudo apt-get update && sudo apt-get install -y fonts-noto-cjk
+      - run: pip install -r requirements-train.txt --extra-index-url https://download.pytorch.org/whl/cpu
+      - name: Training tests (synthetic data, 2 training steps, ONNX export)
+        run: pytest tests/test_detector_training.py
+      - name: Distributed training smoke test (2 processes, gloo)
+        run: |
+          python -m detector.data real
+          python -m detector.synth --n 8 --val 4 --workers 1
+          torchrun --standalone --nproc_per_node 2 -m detector.train --train data/synth_train.jsonl \
+            --val data/synth_val.jsonl --epochs 1 --max-iters-per-epoch 2 --batch-size 2 --workers 0 --out runs/ci

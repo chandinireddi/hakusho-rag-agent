@@ -11,6 +11,8 @@ COPY requirements.txt .
 RUN pip install -r requirements.txt
 
 COPY app/ app/
+COPY detector/__init__.py detector/pages.py detector/
+COPY models/ models/
 COPY static/ static/
 COPY documents/ documents/
 

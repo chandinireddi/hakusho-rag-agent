@@ -1,6 +1,6 @@
 # Evaluation report
 
-> `gpt-4o-mini` · `text-embedding-3-small` · 419 chunks (74 charts/tables read by `gpt-4o`) · 100 questions (92 answerable: 12 need a chart, 32 paraphrased; 8 unanswerable) · 2026-12-18
+> `gpt-4o-mini` · `text-embedding-3-small` · 411 chunks (66 charts/tables read by `gpt-4o`) · 100 questions (92 answerable: 12 need a chart, 32 paraphrased; 8 unanswerable) · 2026-12-18
 
 **Retrieval**: is the correct page in the results? 92 answerable questions; DocHit@1 = correct document ranked first (95% bootstrap CI)
 
@@ -8,8 +8,8 @@
 |---|---:|---:|---:|---:|---:|
 | v1 (whole-document BM25) | 0.95 | – | – | – | – |
 | BM25 | 0.99 | 0.90 | 1.00 | 0.94 | 0.97–1.00 |
-| Dense (embeddings) | 0.98 | 0.89 | 0.99 | 0.92 | 0.95–1.00 |
-| **Hybrid (BM25 + embeddings, RRF)** | 0.99 | 0.96 | 0.99 | 0.97 | 0.97–1.00 |
+| Dense (embeddings) | 0.98 | 0.86 | 0.98 | 0.90 | 0.95–1.00 |
+| **Hybrid (BM25 + embeddings, RRF)** | 0.99 | 0.95 | 1.00 | 0.97 | 0.97–1.00 |
 | Hybrid, vision off (no chart chunks) | 0.99 | 0.92 | 1.00 | 0.96 | 0.97–1.00 |
 
 **Chart-only questions** (12 questions whose answer is printed only inside a chart)
@@ -17,8 +17,8 @@
 | Retriever | DocHit@1 | Hit@1 | Hit@5 | MRR@5 |
 |---|---:|---:|---:|---:|
 | BM25 | 1.00 | 1.00 | 1.00 | 1.00 |
-| Dense (embeddings) | 0.92 | 0.92 | 1.00 | 0.96 |
-| **Hybrid (BM25 + embeddings, RRF)** | 1.00 | 1.00 | 1.00 | 1.00 |
+| Dense (embeddings) | 0.92 | 0.75 | 0.92 | 0.82 |
+| **Hybrid (BM25 + embeddings, RRF)** | 1.00 | 0.92 | 1.00 | 0.94 |
 | Hybrid, vision off (no chart chunks) | 1.00 | 0.75 | 1.00 | 0.86 |
 
 **Paraphrased questions** (32 questions worded without the source's vocabulary)
@@ -27,15 +27,15 @@
 |---|---:|---:|---:|---:|
 | BM25 | 0.97 | 0.75 | 1.00 | 0.85 |
 | Dense (embeddings) | 1.00 | 0.94 | 1.00 | 0.96 |
-| **Hybrid (BM25 + embeddings, RRF)** | 1.00 | 0.97 | 1.00 | 0.98 |
+| **Hybrid (BM25 + embeddings, RRF)** | 1.00 | 0.94 | 1.00 | 0.97 |
 
 **Cross-lingual retrieval**: the same questions typed in English, searched as-is (without the agent's translation step)
 
 | Retriever | DocHit@1 | Hit@1 | Hit@5 | MRR@5 |
 |---|---:|---:|---:|---:|
-| BM25 | 0.22 | 0.05 | 0.27 | 0.14 |
-| Dense (embeddings) | 0.96 | 0.72 | 0.91 | 0.79 |
-| **Hybrid (BM25 + embeddings, RRF)** | 0.61 | 0.36 | 0.78 | 0.54 |
+| BM25 | 0.20 | 0.05 | 0.26 | 0.13 |
+| Dense (embeddings) | 0.96 | 0.73 | 0.88 | 0.78 |
+| **Hybrid (BM25 + embeddings, RRF)** | 0.58 | 0.35 | 0.79 | 0.54 |
 
 **Figure detection** against hand-drawn boxes on 25 randomly sampled pages (26 figures; photos and framed text are ignore regions)
 
@@ -51,21 +51,21 @@
 | Digit-only check (baseline) | 68/68 (100%) / 1% | 0/52 (0%) / 2% | 2/23 (9%) / 9% |
 | Quantity check (value + unit) | 66/68 (97%) / 0% | 0/52 (0%) / 0% | 22/23 (96%) / 0% |
 | **Quantity + context check** (deployed rules) | 66/68 (97%) / 0% | 51/52 (98%) / 0% | 23/23 (100%) / 0% |
-| LLM judge only | 36/68 (53%) / 1% | 23/52 (44%) / 2% | 9/23 (39%) / 0% |
+| LLM judge only | 36/68 (53%) / 1% | 22/52 (42%) / 2% | 8/23 (35%) / 0% |
 
 **Full agent** (100 questions)
 
 | Metric | Value |
 |---|---:|
-| Answer accuracy (expected fact in the answer) | 0.91 (0.85–0.97) |
-| Answer accuracy, chart-only questions | 0.58 |
+| Answer accuracy (expected fact in the answer) | 0.88 (0.82–0.95) |
+| Answer accuracy, chart-only questions | 0.50 |
 | Answer accuracy, chart-only questions, vision off | 0.00 |
 | Citation precision (cites the correct document) | 0.93 |
 | Refusal accuracy (unanswerable questions) | 1.00 |
-| Inspection pass rate (all 5 checks passed) | 0.77 |
-| …of which rest on a chart read by AI (flagged to the user) | 0.14 |
-| Latency p50 / p95 | 5.2 s / 6.3 s |
-| Tokens / cost per question | 5,572 / $0.0009 |
+| Inspection pass rate (all 5 checks passed) | 0.76 |
+| …of which rest on a chart read by AI (flagged to the user) | 0.12 |
+| Latency p50 / p95 | 4.9 s / 6.0 s |
+| Tokens / cost per question | 5,532 / $0.0009 |
 
 ## Per-question results
 
@@ -76,7 +76,7 @@
 | env-03 | answered | ✅ | 1.00 | – |
 | env-04 | answered_ai_figure | ✅ | 1.00 | – |
 | mhlw-01 | answered | ✅ | 1.00 | – |
-| mhlw-02 | answered | ✅ | 1.00 | – |
+| mhlw-02 | answered_ai_figure | ❌ | 1.00 | – |
 | soumu-01 | answered | ✅ | 1.00 | – |
 | soumu-02 | answered | ✅ | 1.00 | – |
 | meti-01 | answered | ✅ | 1.00 | – |
@@ -105,12 +105,12 @@
 | mext-05 | answered | ✅ | 1.00 | – |
 | mext-06 | answered | ✅ | 1.00 | – |
 | fig-01 | answered_ai_figure | ❌ | 1.00 | – |
-| fig-02 | insufficient_evidence | ❌ | 0.00 | – |
-| fig-03 | answered_ai_figure | ✅ | 1.00 | – |
+| fig-02 | partially_supported | ✅ | 1.00 | 数値照合（値・単位） |
+| fig-03 | insufficient_evidence | ❌ | 0.00 | – |
 | fig-04 | insufficient_evidence | ❌ | 0.00 | – |
 | fig-05 | answered_ai_figure | ✅ | 1.00 | – |
 | fig-06 | answered_ai_figure | ✅ | 1.00 | – |
-| env-10 | partially_supported | ✅ | 1.00 | 数値照合（値・単位） / 数値の出典文照合 |
+| env-10 | answered | ✅ | 1.00 | – |
 | env-11 | partially_supported | ✅ | 1.00 | 数値照合（値・単位） |
 | env-12 | answered | ✅ | 1.00 | – |
 | env-13 | answered | ✅ | 1.00 | – |
@@ -124,17 +124,17 @@
 | env-21 | partially_supported | ✅ | 1.00 | 数値照合（値・単位） |
 | env-22 | answered | ✅ | 1.00 | – |
 | env-23 | answered | ✅ | 1.00 | – |
-| mhlw-07 | partially_supported | ✅ | 1.00 | 事実確認（LLM） |
+| mhlw-07 | answered | ✅ | 1.00 | – |
 | mhlw-08 | answered | ✅ | 1.00 | – |
 | mhlw-09 | answered | ✅ | 1.00 | – |
 | mhlw-10 | answered_ai_figure | ✅ | 1.00 | – |
-| mhlw-11 | insufficient_evidence | ✅ | 0.00 | – |
+| mhlw-11 | partially_supported | ❌ | 1.00 | 数値の出典文照合 / 事実確認（LLM） |
 | mhlw-12 | answered | ✅ | 1.00 | – |
 | soumu-07 | answered | ✅ | 1.00 | – |
 | soumu-08 | partially_supported | ✅ | 1.00 | 数値照合（値・単位） |
 | soumu-09 | answered | ✅ | 1.00 | – |
 | soumu-10 | answered_ai_figure | ✅ | 1.00 | – |
-| soumu-11 | partially_supported | ✅ | 1.00 | 数値照合（値・単位） |
+| soumu-11 | partially_supported | ✅ | 1.00 | 数値照合（値・単位） / 事実確認（LLM） |
 | soumu-12 | answered | ✅ | 1.00 | – |
 | soumu-13 | answered | ✅ | 1.00 | – |
 | soumu-14 | answered | ✅ | 1.00 | – |
@@ -158,9 +158,9 @@
 | mext-18 | answered | ✅ | 1.00 | – |
 | soumu-15 | answered_ai_figure | ✅ | 1.00 | – |
 | fig-07 | insufficient_evidence | ❌ | 0.00 | – |
-| fig-08 | answered_ai_figure | ✅ | 1.00 | – |
-| fig-09 | answered_ai_figure | ✅ | 1.00 | – |
-| fig-10 | partially_supported | ❌ | 0.00 | 出典の付与 / 数値照合（値・単位） / 事実確認（LLM） |
+| fig-08 | insufficient_evidence | ❌ | 0.00 | – |
+| fig-09 | insufficient_evidence | ❌ | 0.00 | – |
+| fig-10 | partially_supported | ✅ | 1.00 | 事実確認（LLM） |
 | fig-11 | answered_ai_figure | ✅ | 1.00 | – |
 | fig-12 | partially_supported | ✅ | 1.00 | 事実確認（LLM） |
 | neg-01 | insufficient_evidence | ✅ | – | – |

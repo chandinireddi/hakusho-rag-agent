@@ -42,6 +42,14 @@ class Components:
     llm: Any = None  # exposed for the evaluation (verifier fault-injection benchmark)
 
 
+def _figure_model_version(settings) -> str | None:
+    """Short hash of the shipped figure detector (None when the geometry rules are used)."""
+    meta = settings.figure_model_path.with_suffix(".json")
+    if settings.figure_detector == "geometry" or not meta.exists():
+        return None
+    return json.loads(meta.read_text(encoding="utf-8")).get("onnx_sha256")
+
+
 def enable_tracing(settings: Settings) -> bool:
     """Opt-in LangSmith tracing. pydantic-settings reads `.env` into `Settings` only, so the
     variables LangChain looks for are exported here. Values already in the environment win."""
@@ -251,6 +259,8 @@ def create_app(components: Components | None = None) -> FastAPI:
             "dense_retrieval": r.dense_enabled,
             "tracing": os.environ.get("LANGSMITH_TRACING") == "true",
             "model": settings.chat_model,
+            "figure_detector": settings.figure_detector,
+            "figure_model": _figure_model_version(settings),
             "version": __version__,
         }
 

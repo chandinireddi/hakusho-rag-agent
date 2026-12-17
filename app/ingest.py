@@ -9,7 +9,7 @@ Problems found in these specific government PDFs and how they are handled:
 3. Two-column layout (文部科学白書) made pdfplumber interleave both columns line by line
    ("…果た 計画について…").  → text is extracted in content-stream order.
 4. Unmapped glyphs appear as "(cid:21)". They are removed from the text. Most of them are chart
-   labels and values, which is why figures are detected (`app/layout.py`) and read by a vision
+   labels and values, which is why figures are detected (`app/figure_detector.py`) and read by a vision
    model (`app/figures.py`) instead.
 5. Some PDFs have a cropbox that is offset from the mediabox. Every box is stored in pdfplumber
    page coordinates and drawn with pdfplumber itself, so highlights line up on every document.
@@ -29,11 +29,12 @@ import pdfplumber
 
 from app.catalog import get_meta
 from app.config import Settings
-from app.layout import caption_for, detect_figures
+from app.figure_detector import find_figures
+from app.layout import caption_for
 
 logger = logging.getLogger(__name__)
 
-INGEST_VERSION = "8"  # bump when cleaning/chunking/detection logic changes → cache is rebuilt
+INGEST_VERSION = "9"  # bump when cleaning/chunking/detection logic changes → cache is rebuilt
 
 _SLUG_LINE = re.compile(r"^.*\.indd\s+\d+.*$")
 _CID = re.compile(r"\(cid:\d+\)")
@@ -139,6 +140,9 @@ def chunk_page(lines: list[tuple[str, list[float]]], size: int, overlap: int) ->
 def _fingerprint(pdfs: list[Path], settings: Settings) -> str:
     h = hashlib.sha256(INGEST_VERSION.encode())
     h.update(f"{settings.chunk_size}:{settings.chunk_overlap}:{settings.min_chunk_chars}".encode())
+    h.update(settings.figure_detector.encode())  # another detector or model → other figure regions
+    if settings.figure_detector != "geometry" and settings.figure_model_path.exists():
+        h.update(hashlib.sha256(settings.figure_model_path.read_bytes()).digest())
     for p in pdfs:  # content hash, not mtime: a fresh git clone or a copy keeps the cache valid
         h.update(p.name.encode())
         h.update(hashlib.sha256(p.read_bytes()).digest())
@@ -167,7 +171,7 @@ def _build(pdfs: list[Path], settings: Settings) -> tuple[list[Chunk], list[Figu
                             boxes,
                         )
                     )
-                for j, fig in enumerate(detect_figures(page)):
+                for j, fig in enumerate(find_figures(page, settings.figure_detector, settings.figure_model_path)):
                     figures.append(
                         FigureRegion(
                             f"{meta.doc_id}:p{page_no}:f{j}",

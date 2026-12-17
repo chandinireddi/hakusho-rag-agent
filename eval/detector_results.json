@@ -1,0 +1,320 @@
+{
+  "day": "2026-12-14",
+  "pages": 25,
+  "figures": 26,
+  "threshold": 0.551,
+  "model": {
+    "model": "FCOS + MobileNetV3-Large FPN (128 ch)",
+    "parameters": 4759479,
+    "onnx_bytes": 19282241,
+    "onnx_sha256": "83caceb666562cd1",
+    "epoch": 7
+  },
+  "latency_cpu": {
+    "input": [
+      3,
+      453,
+      641
+    ],
+    "pytorch_1_thread": {
+      "median_ms": 106.6,
+      "p90_ms": 112.4
+    },
+    "onnxruntime_1_thread": {
+      "median_ms": 66.4,
+      "p90_ms": 69.1
+    }
+  },
+  "conditions": {
+    "born-digital": {
+      "0.5": {
+        "geometry": {
+          "precision": 0.6818181818181818,
+          "recall": 0.5769230769230769,
+          "f1": 0.6249999999999999,
+          "tp": 15,
+          "fp": 7,
+          "fn": 11,
+          "mean_iou": 0.7960827586323934
+        },
+        "learned": {
+          "precision": 0.7368421052631579,
+          "recall": 0.5384615384615384,
+          "f1": 0.6222222222222222,
+          "tp": 14,
+          "fp": 5,
+          "fn": 12,
+          "mean_iou": 0.7730699792940109
+        },
+        "ensemble": {
+          "precision": 0.7894736842105263,
+          "recall": 0.5769230769230769,
+          "f1": 0.6666666666666666,
+          "tp": 15,
+          "fp": 4,
+          "fn": 11,
+          "mean_iou": 0.7796385015339439
+        }
+      },
+      "0.3": {
+        "geometry": {
+          "precision": 0.8181818181818182,
+          "recall": 0.6923076923076923,
+          "f1": 0.7500000000000001,
+          "tp": 18,
+          "fp": 4,
+          "fn": 8,
+          "mean_iou": 0.7336949828213588
+        },
+        "learned": {
+          "precision": 0.8947368421052632,
+          "recall": 0.6538461538461539,
+          "f1": 0.7555555555555555,
+          "tp": 17,
+          "fp": 2,
+          "fn": 9,
+          "mean_iou": 0.7000697288953637
+        },
+        "ensemble": {
+          "precision": 0.8947368421052632,
+          "recall": 0.6538461538461539,
+          "f1": 0.7555555555555555,
+          "tp": 17,
+          "fp": 2,
+          "fn": 9,
+          "mean_iou": 0.7265812698867227
+        }
+      },
+      "ap50_learned": 0.7368542779265634,
+      "bootstrap_0.5": {
+        "f1": {
+          "geometry": [
+            0.372,
+            0.9
+          ],
+          "learned": [
+            0.316,
+            0.864
+          ],
+          "ensemble": [
+            0.414,
+            0.867
+          ]
+        },
+        "diff_vs_geometry": {
+          "learned": [
+            -0.442,
+            0.348
+          ],
+          "ensemble": [
+            -0.31,
+            0.353
+          ]
+        }
+      }
+    },
+    "scanned": {
+      "0.5": {
+        "geometry": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 26,
+          "mean_iou": 0.0
+        },
+        "learned": {
+          "precision": 0.7777777777777778,
+          "recall": 0.5384615384615384,
+          "f1": 0.6363636363636364,
+          "tp": 14,
+          "fp": 4,
+          "fn": 12,
+          "mean_iou": 0.7801226850203896
+        },
+        "ensemble": {
+          "precision": 0.7777777777777778,
+          "recall": 0.5384615384615384,
+          "f1": 0.6363636363636364,
+          "tp": 14,
+          "fp": 4,
+          "fn": 12,
+          "mean_iou": 0.7801226850203896
+        }
+      },
+      "0.3": {
+        "geometry": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 26,
+          "mean_iou": 0.0
+        },
+        "learned": {
+          "precision": 0.7777777777777778,
+          "recall": 0.5384615384615384,
+          "f1": 0.6363636363636364,
+          "tp": 14,
+          "fp": 4,
+          "fn": 12,
+          "mean_iou": 0.7801226850203896
+        },
+        "ensemble": {
+          "precision": 0.7777777777777778,
+          "recall": 0.5384615384615384,
+          "f1": 0.6363636363636364,
+          "tp": 14,
+          "fp": 4,
+          "fn": 12,
+          "mean_iou": 0.7801226850203896
+        }
+      },
+      "ap50_learned": 0.6891314980716123,
+      "bootstrap_0.5": {
+        "f1": {
+          "geometry": [
+            0.0,
+            0.0
+          ],
+          "learned": [
+            0.414,
+            0.851
+          ],
+          "ensemble": [
+            0.414,
+            0.851
+          ]
+        },
+        "diff_vs_geometry": {
+          "learned": [
+            0.414,
+            0.851
+          ],
+          "ensemble": [
+            0.414,
+            0.851
+          ]
+        }
+      }
+    }
+  },
+  "error_analysis": {
+    "born-digital": {
+      "learned_misses": {
+        "hit": 14,
+        "below threshold": 12,
+        "merged": 0,
+        "localisation": 0,
+        "missed": 0
+      },
+      "scores_of_below_threshold_misses": [
+        0.247,
+        0.311,
+        0.345,
+        0.42,
+        0.44,
+        0.444,
+        0.458,
+        0.467,
+        0.476,
+        0.506,
+        0.54,
+        0.543
+      ],
+      "who_finds_each_figure": {
+        "both": 9,
+        "learned only": 5,
+        "geometry only": 6,
+        "neither": 6
+      }
+    },
+    "scanned": {
+      "learned_misses": {
+        "hit": 14,
+        "below threshold": 12,
+        "merged": 0,
+        "localisation": 0,
+        "missed": 0
+      },
+      "scores_of_below_threshold_misses": [
+        0.171,
+        0.186,
+        0.208,
+        0.288,
+        0.367,
+        0.421,
+        0.428,
+        0.436,
+        0.441,
+        0.491,
+        0.509,
+        0.533
+      ],
+      "who_finds_each_figure": {
+        "both": 0,
+        "learned only": 14,
+        "geometry only": 0,
+        "neither": 12
+      }
+    }
+  },
+  "diagnostic_threshold_sweep": {
+    "born-digital": {
+      "0.3": {
+        "precision": 0.347,
+        "recall": 0.962,
+        "f1": 0.51
+      },
+      "0.4": {
+        "precision": 0.561,
+        "recall": 0.885,
+        "f1": 0.687
+      },
+      "0.5": {
+        "precision": 0.68,
+        "recall": 0.654,
+        "f1": 0.667
+      },
+      "0.6": {
+        "precision": 0.786,
+        "recall": 0.423,
+        "f1": 0.55
+      },
+      "0.7": {
+        "precision": 1.0,
+        "recall": 0.115,
+        "f1": 0.207
+      }
+    },
+    "scanned": {
+      "0.3": {
+        "precision": 0.314,
+        "recall": 0.846,
+        "f1": 0.458
+      },
+      "0.4": {
+        "precision": 0.5,
+        "recall": 0.808,
+        "f1": 0.618
+      },
+      "0.5": {
+        "precision": 0.64,
+        "recall": 0.615,
+        "f1": 0.627
+      },
+      "0.6": {
+        "precision": 0.812,
+        "recall": 0.5,
+        "f1": 0.619
+      },
+      "0.7": {
+        "precision": 1.0,
+        "recall": 0.115,
+        "f1": 0.207
+      }
+    }
+  }
+}

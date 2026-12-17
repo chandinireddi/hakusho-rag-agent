@@ -1,0 +1,80 @@
+[
+  {
+    "name": "synthetic only",
+    "checkpoint": "runs/synth/best.pt",
+    "epoch": 3,
+    "threshold": 0.562,
+    "born-digital": {
+      "ap50": 0.6111515948283097,
+      "precision": 0.6666666666666666,
+      "recall": 0.46153846153846156,
+      "f1": 0.5454545454545455,
+      "tp": 12,
+      "fp": 6,
+      "fn": 14,
+      "mean_iou": 0.7968161041244963
+    },
+    "scanned": {
+      "ap50": 0.6306452142786046,
+      "precision": 0.6,
+      "recall": 0.5769230769230769,
+      "f1": 0.5882352941176471,
+      "tp": 15,
+      "fp": 10,
+      "fn": 11,
+      "mean_iou": 0.8134125721297726
+    }
+  },
+  {
+    "name": "pseudo-labels only (no synthetic)",
+    "checkpoint": "runs/pseudo/best.pt",
+    "epoch": 24,
+    "threshold": 0.472,
+    "born-digital": {
+      "ap50": 0.22180195698290886,
+      "precision": 0.375,
+      "recall": 0.11538461538461539,
+      "f1": 0.1764705882352941,
+      "tp": 3,
+      "fp": 5,
+      "fn": 23,
+      "mean_iou": 0.7111912007372053
+    },
+    "scanned": {
+      "ap50": 0.21538293733287106,
+      "precision": 0.2857142857142857,
+      "recall": 0.07692307692307693,
+      "f1": 0.12121212121212123,
+      "tp": 2,
+      "fp": 5,
+      "fn": 24,
+      "mean_iou": 0.7127455066169208
+    }
+  },
+  {
+    "name": "synthetic → fine-tuned (shipped)",
+    "checkpoint": "runs/finetune/best.pt",
+    "epoch": 7,
+    "threshold": 0.551,
+    "born-digital": {
+      "ap50": 0.7384150391855184,
+      "precision": 0.7368421052631579,
+      "recall": 0.5384615384615384,
+      "f1": 0.6222222222222222,
+      "tp": 14,
+      "fp": 5,
+      "fn": 12,
+      "mean_iou": 0.7728716427762333
+    },
+    "scanned": {
+      "ap50": 0.70219827212707,
+      "precision": 0.7777777777777778,
+      "recall": 0.5384615384615384,
+      "f1": 0.6363636363636364,
+      "tp": 14,
+      "fp": 4,
+      "fn": 12,
+      "mean_iou": 0.7776841952702866
+    }
+  }
+]

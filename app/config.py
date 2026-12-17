@@ -36,6 +36,10 @@ class Settings(BaseSettings):
     # --- Figures (charts and tables read by the vision model) -------------
     figure_reading: bool = True
     max_figures: int = Field(200, ge=0, le=1000)
+    # Which detector finds the figures: "geometry" (vector-graphics rules), "learned" (the trained
+    # FCOS model, ONNX) or "ensemble" (learned decides, geometry snaps the edges). See docs/detector.md.
+    figure_detector: str = Field("ensemble", pattern="^(geometry|learned|ensemble)$")
+    figure_model_path: Path = ROOT / "models" / "figure_detector.onnx"
 
     # --- Retrieval --------------------------------------------------------
     retrieve_k: int = Field(8, ge=1, le=30)  # candidates returned by hybrid search

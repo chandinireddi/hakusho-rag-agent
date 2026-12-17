@@ -1,0 +1,9 @@
+# Training the figure detector (detector/). Not needed to run the app.
+#   CPU only:  pip install -r requirements-train.txt --extra-index-url https://download.pytorch.org/whl/cpu
+#   CUDA:      pip install -r requirements-train.txt   (default PyPI wheels include CUDA)
+-r requirements.txt
+torch==2.15.0
+torchvision==0.29.2
+onnx==1.23.2
+onnxscript==0.7.2
+matplotlib==3.11.2   # synthetic pages

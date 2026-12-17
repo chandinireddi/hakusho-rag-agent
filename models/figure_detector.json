@@ -1,0 +1,69 @@
+{
+  "model": "FCOS + MobileNetV3-Large FPN (128 ch)",
+  "parameters": 4759479,
+  "onnx_bytes": 19282241,
+  "onnx_sha256": "83caceb666562cd1",
+  "config": {
+    "image_size": 640,
+    "fpn_channels": 128,
+    "returned_stages": [
+      3,
+      4,
+      5
+    ],
+    "pretrained_backbone": false,
+    "score_thresh": 0.05,
+    "nms_thresh": 0.5,
+    "detections_per_img": 30
+  },
+  "threshold": 0.551,
+  "threshold_source": "best F1 at IoU 0.5 on real-val (pseudo-labelled validation pages)",
+  "checkpoint": "runs/finetune/best.pt",
+  "epoch": 7,
+  "val": {
+    "real-val": {
+      "ap50": 0.8594491270524863,
+      "threshold": 0.551,
+      "precision": 0.7777777777777778,
+      "recall": 0.7777777777777778,
+      "f1": 0.7777777777777778,
+      "tp": 14,
+      "fp": 4,
+      "fn": 4,
+      "mean_iou": 0.8171729273712686
+    },
+    "synth-val": {
+      "ap50": 0.9805578959914396,
+      "threshold": 0.532,
+      "precision": 0.9714285714285714,
+      "recall": 0.9523809523809523,
+      "f1": 0.9618104667609618,
+      "tp": 340,
+      "fp": 10,
+      "fn": 17,
+      "mean_iou": 0.8832815096426077
+    }
+  },
+  "parity_vs_pytorch": {
+    "pages": 16,
+    "boxes": 16,
+    "pages_with_different_box_count": 0,
+    "max_box_diff_px": 0.0024,
+    "max_score_diff": 6e-06
+  },
+  "latency_cpu": {
+    "input": [
+      3,
+      453,
+      641
+    ],
+    "pytorch_1_thread": {
+      "median_ms": 106.6,
+      "p90_ms": 112.4
+    },
+    "onnxruntime_1_thread": {
+      "median_ms": 66.4,
+      "p90_ms": 69.1
+    }
+  }
+}
